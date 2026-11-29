@@ -1056,7 +1056,7 @@ function renderQuick() {
 async function renderPhotos() {
   const items = []; S.clients.forEach((c) => (((S.days[c.id] || {}).photos) || []).forEach((ph) => items.push({ c, ph })));
   $('#ph-h').textContent = items.length ? items.length + ' photo' + (items.length > 1 ? 's' : '') + ' today' : 'Today’s photos';
-  const box = $('#k-photos'), sig = items.map((x) => x.ph.path + pcOf(x.ph.path).length).join();
+  const box = $('#k-photos'), sig = items.map((x) => x.ph.path + pcOf(x.ph.path).length + (S.rx || []).filter((r) => r.path === x.ph.path).map((r) => r.author + r.kind).join('')).join();
   if (!items.length) { box.dataset.sig = ''; box.innerHTML = '<div class="empty" style="grid-column:1/-1">No meal photos yet today. They show up here as clients upload them.</div>'; return; }
   if (box.dataset.sig === sig) return;
   await loadPhotoUrls(items.map((x) => x.ph.path));
