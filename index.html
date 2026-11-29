@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="fonts/pjs.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="app.css?v=9">
+<link rel="stylesheet" href="app.css?v=10">
 <link rel="stylesheet" href="theme.css?v=3">
 </head>
 <body>
@@ -420,7 +420,7 @@
         <div id="dc-current"></div>
         <form id="dc-form" class="dc-form" novalidate>
           <div class="card-h"><strong id="dc-form-h">New diet</strong><span class="dc-tools"><select class="select" id="dc-from" aria-label="Copy a diet from another client"></select><button class="ghost" type="button" id="dc-copy">Start from the last diet</button></span></div>
-          <div class="field"><label class="lbl" for="dc-start">Day 1 (the first day to follow it)</label><input class="input" id="dc-start" type="date" style="max-width:220px"><span class="small muted">The day you send a diet is not counted, so Day 1 is tomorrow at the earliest. The client can read it straight away.</span></div>
+          <div class="field"><label class="lbl" for="dc-start">Day 1 (the first day to follow it)</label><input class="input" id="dc-start" type="date" style="max-width:220px"><span class="small muted">Day 1 is the day you pick, even today. A diet runs for 4 days from then. The client can read it straight away.</span></div>
           <div class="field"><label class="lbl" for="dc-am">Morning message (shown above breakfast)</label><textarea class="ta" id="dc-am" maxlength="400" rows="2" placeholder="e.g. Start with warm jeera water and a 20-minute walk."></textarea></div>
           <div class="dc-meals">
             <div class="field"><label class="lbl" for="dc-m0">Breakfast</label><textarea class="ta" id="dc-m0" maxlength="400" rows="3"></textarea></div>
@@ -432,7 +432,7 @@
           <div class="field"><label class="lbl" for="dc-pm">Night message (shown below dinner)</label><textarea class="ta" id="dc-pm" maxlength="400" rows="2" placeholder="e.g. Finish dinner by 8 pm. Haldi milk before bed."></textarea></div>
           <div class="field"><label class="lbl" for="dc-notes">Note for the client (optional)</label><textarea class="ta" id="dc-notes" maxlength="600" rows="2"></textarea></div>
           <div class="err" id="dc-err" role="alert" hidden></div>
-          <div class="row" style="align-items:center"><button class="btn" type="submit" id="dc-go">Send diet</button><span class="small muted">The client sees it straight away. It runs for 4 days.</span></div>
+          <div class="row" style="align-items:center"><button class="btn" type="submit" id="dc-go">Send diet</button><button class="ghost" type="button" id="dc-cancel" hidden>Cancel edit</button><span class="small muted">The client sees it straight away. It runs for 4 days.</span></div>
         </form>
         <div id="dc-history"></div>
         <!-- detox menu: any text and any file; shown to the client -->
@@ -504,6 +504,6 @@
 
 <script src="config.js"></script>
 <script src="supabase-2.117.2.js"></script>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

@@ -263,3 +263,13 @@ tr.click:hover td{background:var(--soft)}
   #k-quick{display:grid;grid-template-columns:1fr 1fr;gap:10px}
   #k-quick button{height:48px;justify-content:center;width:100%}
 }
+
+/* quick reactions on meal photos */
+.rx{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.rx-b,.rx-c{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-size:14px;line-height:1}
+.rx-b{cursor:pointer}
+.rx-b span,.rx-c span{font-size:12px;color:var(--muted)}
+.rx-b[aria-pressed="true"]{border-color:var(--forest);background:var(--forest);color:#fff}
+.rx-b[aria-pressed="true"] span{color:#fff}
+.rx-b:disabled{opacity:.6;cursor:default}
+.pz-rx{padding:10px 16px 0}

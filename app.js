@@ -983,8 +983,8 @@ const teamThread = () => S.threads.find((t) => t.kind === 'team');
 /* who is on the other side of the team chat: the assistant for the coach, the coach for the assistant */
 const teamName = () => { const other = Object.values(S.profiles).filter((p) => p.role === (isCoach() ? 'assistant' : 'coach')); return other.length === 1 ? other[0].display_name : isCoach() ? (other.length ? 'Assistants' : 'Assistant') : COACH; };
 const threadName = (t) => (t.kind === 'team' ? teamName() : t.kind === 'family' ? t.title : ((S.clients.find((c) => c.id === t.client_id) || {}).name || t.title));
-/* Day 1 of a diet is the day after it was sent, or the start date she picked if that is later: the day it is sent never counts */
-const dietDay1 = (d) => { const next = d.created_at ? addDays(isoDay(d.created_at), 1) : d.start_date; return d.start_date > next ? d.start_date : next; };
+/* Day 1 of a diet is the start date the team picked, exactly as saved (it no longer moves to the day after it was sent) */
+const dietDay1 = (d) => d.start_date;
 /* out of a client's diets: the one being followed today, and the next one already sent */
 const dietsOf = (list) => {
   const ds = (list || []).slice().sort((a, b) => (dietDay1(a) + (a.created_at || '')).localeCompare(dietDay1(b) + (b.created_at || ''))), up = ds.filter((x) => dietDay1(x) > TODAY);
@@ -1064,15 +1064,42 @@ async function renderPhotos() {
   box.innerHTML = items.slice().reverse().map((x) => photoFig(x.ph, x.c.name + ' · ' + x.ph.t, first(x.c.name) + ' · ' + x.ph.t)).join('');
 }
 function photoFig(ph, cap, label) {
-  return S.photoUrls[ph.path] ? '<figure><button class="ph-btn" type="button" data-zoom="' + esc(ph.path) + '" data-cap="' + esc(cap) + '" aria-label="Open photo, ' + esc(cap) + '"><img loading="lazy" src="' + esc(S.photoUrls[ph.path]) + '" alt="Meal photo, ' + esc(cap) + '"></button><figcaption>' + esc(label + pcCount(ph.path)) + '</figcaption></figure>' : '';
+  return S.photoUrls[ph.path] ? '<figure><button class="ph-btn" type="button" data-zoom="' + esc(ph.path) + '" data-cap="' + esc(cap) + '" aria-label="Open photo, ' + esc(cap) + '"><img loading="lazy" src="' + esc(S.photoUrls[ph.path]) + '" alt="Meal photo, ' + esc(cap) + '"></button><figcaption>' + esc(label + pcCount(ph.path)) + '</figcaption>' + rxBar(ph.path) + '</figure>' : '';
+}
+/* quick reactions on a meal photo: the team taps one (tap again to remove it); the client sees the ones given */
+const RX = [['thumbs', '👍', 'Thumbs up'], ['heart', '❤️', 'Heart'], ['clap', '👏', 'Clap']];
+function rxBar(path) {
+  const list = (S.rx || []).filter((x) => x.path === path);
+  const n = (k) => list.filter((x) => x.kind === k).length;
+  if (isStaff()) {
+    const mine = list.find((x) => x.author === S.session.user.id);
+    return '<div class="rx" role="group" aria-label="React to this photo">' + RX.map(([k, e, lab]) => '<button class="rx-b" type="button" data-rx-path="' + esc(path) + '" data-rx-kind="' + k + '" aria-pressed="' + (!!mine && mine.kind === k) + '" aria-label="' + lab + (n(k) ? ', ' + n(k) : '') + '">' + e + (n(k) ? '<span>' + n(k) + '</span>' : '') + '</button>').join('') + '</div>';
+  }
+  const shown = RX.filter(([k]) => n(k));
+  return shown.length ? '<div class="rx" aria-label="Reactions from ' + esc(COACH) + ' and the team">' + shown.map(([k, e]) => '<span class="rx-c">' + e + ' <span>' + n(k) + '</span></span>').join('') + '</div>' : '';
+}
+async function reactPhoto(btn) {
+  if (!isStaff()) return;
+  const bar = btn.closest('.rx'); if (bar) bar.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+  const r = await S.sb.rpc('react_photo', { p_path: btn.dataset.rxPath, p_kind: btn.dataset.rxKind });
+  if (r.error) toast(friendly(r.error));
+  await loadComments();
+  if (S.zoom) renderZoom();
+  if (S.drawer) renderDrawer();
+  renderStaff();
 }
 /* ---------- comments on meal photos ---------- */
 const pcOf = (path) => (S.pcs || []).filter((x) => x.path === path);
 const pcCount = (path) => { const n = pcOf(path).length; return n ? ' · ' + n + (n === 1 ? ' comment' : ' comments') : ''; };
 const pcHtml = (x, canDel) => '<div class="pc"><div class="pc-h"><strong>' + esc(x.author_name) + '</strong><span class="small muted">' + msgTime(x.created_at) + '</span>' + (canDel ? '<button class="linkbtn" style="padding:0" type="button" data-pc-del="' + esc(x.id) + '">Delete</button>' : '') + '</div><span style="white-space:pre-line">' + esc(x.body) + '</span></div>';
 async function loadComments() {
-  const r = await S.sb.from('photo_comments').select('id,client_id,path,author,author_name,body,created_at').gte('created_at', new Date(Date.now() - 14 * 864e5).toISOString()).order('created_at');
+  const since = new Date(Date.now() - 14 * 864e5).toISOString();
+  const [r, x] = await Promise.all([
+    S.sb.from('photo_comments').select('id,client_id,path,author,author_name,body,created_at').gte('created_at', since).order('created_at'),
+    S.sb.from('photo_reactions').select('path,author,kind').gte('created_at', since)
+  ]);
   S.pcs = r.error ? (S.pcs || []) : (r.data || []);
+  if (!x.error) S.rx = x.data || [];
 }
 function openZoom(path, cap) { S.zoom = { path, cap: cap || '' }; renderZoom(); navPush('zoom', closeZoom); }
 function closeZoom() { S.zoom = null; const z = $('#zoom'); if (z) z.remove(); navKill('zoom'); }
@@ -1099,7 +1126,7 @@ function renderZoom() {
   }
   const list = pcOf(S.zoom.path), staff = isStaff();
   z.innerHTML = '<div class="pz-in"><div class="pz-top"><span class="small">' + esc(S.zoom.cap) + '</span><button class="ghost" type="button" data-zoom-close="1">Close</button></div>'
-    + '<img src="' + esc(S.photoUrls[S.zoom.path] || '') + '" alt="Meal photo">'
+    + '<img src="' + esc(S.photoUrls[S.zoom.path] || '') + '" alt="Meal photo">' + '<div class="pz-rx">' + rxBar(S.zoom.path) + '</div>'
     + '<div class="pz-c">' + (list.length ? list.map((x) => pcHtml(x, staff && (isCoach() || x.author === S.session.user.id))).join('') : '<span class="small muted">' + (staff ? 'No comments yet. The client sees what you write here.' : 'No comments on this photo yet.') + '</span>')
     + (staff ? '<form id="pc-form" novalidate style="display:flex;flex-direction:column;gap:10px"><label class="lbl" for="pc-text">Comment for the client</label><textarea class="ta" id="pc-text" maxlength="500" rows="2" placeholder="e.g. Good portion. Add more salad next time."></textarea><div class="err" id="pc-err" role="alert" hidden></div><button class="btn" type="submit" id="pc-go" style="align-self:flex-start">Send comment</button></form>' : '') + '</div></div>';
   if (draft && $('#pc-text')) $('#pc-text').value = draft;
@@ -1639,16 +1666,22 @@ function renderDiet() {
   dsel.value = sc.id;
   const all = S.diets[sc.id] || [], dt = curDiet(sc), nx = nextDiet(sc), dn = dt ? dietDay(dt) : 0, st = dietStatus(sc), span = (x) => fmtDay(dietDay1(x)) + ' to ' + fmtDay(addDays(dietDay1(x), 3));
   $('#dc-h').textContent = sc.name; $('#dc-eyebrow').textContent = 'Diet · ' + st[1];
-  $('#dc-current').innerHTML = (dt ? '<div class="notice" style="margin-bottom:6px"><strong>' + (dn <= 4 ? 'Current diet' : 'Last diet') + '</strong> · ' + span(dt) + (dn > 4 && !nx ? ' · ' + esc(first(sc.name)) + ' is still following this until you send a new one' : '') + '</div>' + dietHtml(dt, 96) : '')
-    + (nx ? '<div class="notice" style="margin:' + (dt ? 16 : 0) + 'px 0 6px"><strong>' + (dt ? 'Next diet' : 'New diet') + '</strong> · ' + span(nx) + ' · sent, ' + esc(first(sc.name)) + ' can already see it</div>' + dietHtml(nx, 96) : '')
+  $('#dc-current').innerHTML = (dt ? '<div class="notice" style="margin-bottom:6px"><strong>' + (dn <= 4 ? 'Current diet' : 'Last diet') + '</strong> · ' + span(dt) + (dn > 4 && !nx ? ' · ' + esc(first(sc.name)) + ' is still following this until you send a new one' : '') + '</div>' + dietHtml(dt, 96) + '<div class="row" style="margin:8px 0 0"><button class="ghost" type="button" data-diet-edit="' + esc(dt.id) + '">Edit this diet</button></div>' : '')
+    + (nx ? '<div class="notice" style="margin:' + (dt ? 16 : 0) + 'px 0 6px"><strong>' + (dt ? 'Next diet' : 'New diet') + '</strong> · ' + span(nx) + ' · sent, ' + esc(first(sc.name)) + ' can already see it</div>' + dietHtml(nx, 96) + '<div class="row" style="margin:8px 0 0"><button class="ghost" type="button" data-diet-edit="' + esc(nx.id) + '">Edit the next diet</button></div>' : '')
     || '<div class="empty">' + esc(first(sc.name)) + ' has no diet yet. Write the first one below.</div>';
   if (S.dietFor !== sc.id) {
-    S.dietFor = sc.id; fillDiet({ meals: [], notes: '' }); $('#dc-err').hidden = true;
+    S.dietFor = sc.id; S.dietEdit = null; fillDiet({ meals: [], notes: '' }); $('#dc-err').hidden = true;
     const tmr = addDays(TODAY, 1), after = nx ? addDays(dietDay1(nx), 4) : dt && dn <= 4 ? addDays(dietDay1(dt), 4) : tmr;
     $('#dc-start').value = after > tmr ? after : tmr;
   }
+  // editing a diet that is already sent: the form keeps its start date, so saving updates that diet in place
+  const ed = S.dietEdit ? all.find((x) => x.id === S.dietEdit) : null;
+  S.dietEdit = ed ? ed.id : null;
+  $('#dc-start').disabled = !!ed;
+  $('#dc-form-h').textContent = ed ? 'Editing the diet from ' + fmtDay(dietDay1(ed)) + ' for ' + first(sc.name) : 'New diet for ' + first(sc.name);
+  $('#dc-go').textContent = ed ? 'Save changes' : 'Send diet';
+  $('#dc-cancel').hidden = !ed;
   renderDetoxStaff(sc);
-  $('#dc-form-h').textContent = 'New diet for ' + first(sc.name);
   $('#dc-copy').hidden = !all.length;
   const others = cs.filter((c) => c.id !== sc.id && (S.diets[c.id] || []).length), fsel = $('#dc-from'), fo = '<option value="">Copy from another client…</option>' + others.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
   fsel.hidden = !others.length; if (fsel.dataset.sig !== fo) { fsel.innerHTML = fo; fsel.dataset.sig = fo; }
@@ -1660,7 +1693,7 @@ function renderDiet() {
       + (open ? '<div style="padding:4px 0 14px">' + dietHtml(x, 96) + '</div>' : '');
   }).join('') : '';
 }
-$('#dc-client').addEventListener('change', (e) => { S.sel = e.target.value; S.dietFor = null; renderDiet(); });
+$('#dc-client').addEventListener('change', (e) => { S.sel = e.target.value; S.dietFor = null; S.dietEdit = null; renderDiet(); });
 $('#dc-copy').addEventListener('click', () => { const all = S.diets[S.sel] || []; if (all.length) { fillDiet(all[all.length - 1]); $('#dc-m0').focus(); } });
 $('#dc-from').addEventListener('change', (e) => { const id = e.target.value, all = S.diets[id] || [], c = S.clients.find((x) => x.id === id); e.target.value = ''; if (!all.length || !c) return; fillDiet(all[all.length - 1]); toast('Copied ' + first(c.name) + '’s latest diet. Edit it, then send.'); $('#dc-m0').focus(); });
 $('#dc-form').addEventListener('submit', async (e) => {
@@ -1669,11 +1702,11 @@ $('#dc-form').addEventListener('submit', async (e) => {
   const meals = [0, 1, 2, 3, 4].map((i) => $('#dc-m' + i).value.trim()), start = $('#dc-start').value, c = S.clients.find((x) => x.id === S.sel);
   if (!meals.some(Boolean)) return fail('Write at least one meal.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return fail('Pick the day this diet starts.');
-  err.hidden = true; const b = $('#dc-go'); b.disabled = true; b.innerHTML = '<span class="spin"></span> Sending…';
+  err.hidden = true; const b = $('#dc-go'), editing = !!S.dietEdit; b.disabled = true; b.innerHTML = '<span class="spin"></span> ' + (editing ? 'Saving…' : 'Sending…');
   const r = await S.sb.rpc('save_diet', { p_client: S.sel, p_start: start, p_meals: meals, p_notes: $('#dc-notes').value.trim() || null, p_morning: $('#dc-am').value.trim() || null, p_night: $('#dc-pm').value.trim() || null });
-  b.disabled = false; b.textContent = 'Send diet';
+  b.disabled = false; b.textContent = editing ? 'Save changes' : 'Send diet';
   if (r.error) return fail(friendly(r.error));
-  S.dietFor = null; toast('Diet sent to ' + first(c.name)); await refreshStaff();
+  S.dietFor = null; S.dietEdit = null; toast((editing ? 'Changes saved for ' : 'Diet sent to ') + first(c.name)); await refreshStaff();
 });
 
 // the team's detox card in the Diet tab: shows the current menu, and saves a new one (text, a file, or both)
@@ -1769,6 +1802,7 @@ function startRealtime() {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'threads' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'photo_comments' }, kick)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'photo_reactions' }, kick)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'clients' }, kickCoach)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'diets' }, kickCoach)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'detox_menus' }, kickCoach)
@@ -1868,13 +1902,16 @@ document.addEventListener('click', (e) => {
   if (t.dataset.ibox) { S.ibox = t.dataset.ibox; S.kOpen = false; navKill('thread'); const m = inboxThreads(); S.kThread = (m.find(needsMe) || m[0] || {}).id || null; loadMsgs(S.kThread).then(renderInbox).catch((er) => toast(friendly(er))); return; }
   if (t.dataset.openBc) { openBroadcast(); return; }
   if (t.dataset.lqRm) { const row = t.closest('.lq-row'); if (row) row.remove(); return; }
-  if (t.dataset.dietClient) { S.sel = t.dataset.dietClient; S.dietFor = null; renderDiet(); return; }
+  if (t.dataset.dietClient) { S.sel = t.dataset.dietClient; S.dietFor = null; S.dietEdit = null; renderDiet(); return; }
   if (t.dataset.detoxDel && isStaff()) {
     if (!window.confirm('Remove this detox menu? The client will no longer see it.')) return;
     t.disabled = true; S.sb.rpc('delete_detox_menu', { p_client: t.dataset.detoxDel }).then(({ error }) => { if (error) { toast(friendly(error)); t.disabled = false; } else { toast('Detox menu removed'); refreshStaff(); } }); return;
   }
+  if (t.dataset.rxKind) { reactPhoto(t); return; }
   if (t.dataset.dietView && isStaff()) { S.dietView = S.dietView === t.dataset.dietView ? null : t.dataset.dietView; renderDiet(); return; }
-  if (t.dataset.dietReuse && isStaff()) { const dd = [].concat(...Object.values(S.diets)).find((x) => x.id === t.dataset.dietReuse); if (dd) { fillDiet(dd); $('#dc-m0').focus(); } return; }
+  if (t.dataset.dietReuse && isStaff()) { const dd = [].concat(...Object.values(S.diets)).find((x) => x.id === t.dataset.dietReuse); if (dd) { S.dietFor = null; S.dietEdit = null; renderDiet(); fillDiet(dd); $('#dc-m0').focus(); } return; }
+  if (t.dataset.dietEdit && isStaff()) { const dd = (S.diets[S.sel] || []).find((x) => x.id === t.dataset.dietEdit); if (dd) { S.dietEdit = dd.id; S.dietFor = S.sel; fillDiet(dd); $('#dc-start').value = dd.start_date; $('#dc-err').hidden = true; renderDiet(); $('#dc-form').scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
+  if (t.id === 'dc-cancel' && isStaff()) { S.dietFor = null; S.dietEdit = null; renderDiet(); return; }
   if (t.dataset.dietDel && isStaff()) {
     if (!window.confirm('Delete this diet? The client will no longer see it, and it can’t be undone.')) return;
     t.disabled = true; S.sb.rpc('delete_diet', { p_id: t.dataset.dietDel }).then(({ error }) => { if (error) { toast(friendly(error)); t.disabled = false; } else { toast('Diet deleted'); refreshStaff(); } }); return;
