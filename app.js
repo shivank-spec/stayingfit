@@ -1484,6 +1484,7 @@ async function renderDrawer() {
   }
   h += '<div class="d-stats"><div><span class="eyebrow">Current</span><strong class="num">' + curOf(c, ws).toFixed(1) + '</strong><span class="small muted">kg · goal ' + (c.goal_kg ? num(c.goal_kg).toFixed(1) : '—') + '</span>' + (wChange(ws) ? '<span class="small">' + wChangeHtml(wChange(ws)) + '</span>' : '') + '</div><div><span class="eyebrow">Lost</span><strong class="num">' + lossPctOf(c, ws).toFixed(1) + '%</strong><span class="small muted">' + (num(c.start_kg) - curOf(c, ws)).toFixed(1) + ' kg</span></div><div><span class="eyebrow">Stars</span><strong class="num">' + c.stars + '</strong><span class="small muted">level ' + (Math.floor(c.stars / 50) + 1) + '</span></div><div><span class="eyebrow">Streak</span><strong class="num">' + liveStreak(c) + '</strong><span class="small muted">days</span></div></div>'
     + '<form class="card" id="dn-form" style="padding:18px;gap:10px;animation:none" novalidate><label class="eyebrow" for="dn-text">Private notes · clients never see this</label><textarea class="ta" id="dn-text" maxlength="2000" rows="3" placeholder="e.g. Vegetarian, no onion or garlic. Travels on weekends. Prefers a call after 6 pm.">' + esc(ndraft != null ? ndraft : nt ? nt.body : '') + '</textarea><div class="err" id="dn-err" role="alert" hidden></div><div class="row" style="align-items:center"><button class="ghost" type="submit" id="dn-save" style="height:40px">Save note</button><span class="small muted" id="dn-meta">' + (ndraft != null ? 'Not saved yet' : nt ? 'Saved ' + fmtShort(isoDay(nt.updated_at)) + (nby ? ' by ' + esc(first(nby.display_name)) : '') : 'Only you and ' + (isCoach() ? 'the assistant' : esc(COACH)) + ' can read this.') + '</span></div></form>'
+    + (isStaff() ? '<form class="card" id="dw-form" style="padding:18px;gap:10px;animation:none" novalidate><span class="eyebrow">Enter a weight by hand</span><span class="small muted">For a weight the client sent in the group. It doesn’t add stars or change the streak.</span><div class="row" style="align-items:flex-end"><div class="field"><label class="lbl" for="dw-date">Day</label><input class="input" id="dw-date" type="date" value="' + TODAY + '" min="' + addDays(TODAY, -14) + '" max="' + TODAY + '"></div><div class="field"><label class="lbl" for="dw-kg">Weight (kg)</label><input class="input num" id="dw-kg" type="number" step="0.1" min="30" max="250" inputmode="decimal" placeholder="e.g. 73.6"></div><button class="btn" type="submit" id="dw-go">Save weight</button></div><div class="err" id="dw-err" role="alert" hidden></div></form>' : '')
     + '<div class="card" style="padding:18px;gap:12px;animation:none"><div class="card-h"><div><span class="eyebrow">Weight trend</span></div><span class="small muted">Started at ' + num(c.start_kg).toFixed(1) + ' kg</span></div><div id="dr-chart"></div></div>'
     + '<div class="card" style="padding:18px;gap:12px;animation:none"><span class="eyebrow">Today so far</span>'
     + [['Water', (d.water || 0) + ' / 10 glasses', (d.water || 0) / 10], ['Meals', meals.length + ' logged · ' + kcal.toLocaleString('en-IN') + ' of ' + c.kcal_target + ' kcal', Math.min(meals.length / 3, 1)], ['Movement', exMin + ' / 30 min', Math.min(exMin / 30, 1)]].map((r) => '<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between" class="small"><strong>' + r[0] + '</strong><span class="muted num">' + r[1] + '</span></div><div class="track"><div class="fill' + (r[2] >= 1 ? ' done' : '') + '" style="width:' + (r[2] * 100).toFixed(0) + '%"></div></div></div>').join('')
@@ -1502,6 +1503,19 @@ async function renderDrawer() {
   body.innerHTML = h; body.scrollTop = keep;
   renderChart(c.goal_kg ? num(c.goal_kg) : null, ws, $('#dr-chart'), num(c.start_kg));
   loadWeekPhotos(c);
+  const wf = $('#dw-form');
+  if (wf) wf.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const er = $('#dw-err'), fail = (m) => { er.textContent = m; er.hidden = false; };
+    const d = $('#dw-date').value, v = parseFloat($('#dw-kg').value);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return fail('Pick the day this weight is for.');
+    if (!(v >= 30 && v <= 250)) return fail('Enter a weight between 30 and 250 kg, like 73.6.');
+    er.hidden = true; const b = $('#dw-go'); b.disabled = true;
+    const r = await S.sb.rpc('staff_log_weight', { p_client: c.id, p_d: d, p_kg: Math.round(v * 10) / 10 });
+    b.disabled = false;
+    if (r.error) return fail(friendly(r.error));
+    toast('Weight saved for ' + first(c.name)); await refreshStaff();
+  });
   const nf = $('#dn-form');
   if (nf) {
     $('#dn-text').addEventListener('input', (e) => { S.noteDraft = { id: c.id, v: e.target.value }; $('#dn-meta').textContent = 'Not saved yet'; });
