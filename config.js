@@ -9,5 +9,9 @@ window.STAYINGFIT_CONFIG = {
   coachName: 'Pushpanjali',               // shown to clients ("Chat with Pushpanjali")
   coachFullName: 'Pushpanjali Khaitan',   // shown on the sign-in screen
   appUrl: '',                             // the link put in login messages; leave blank to use this site's address
+  // links shown to clients on the home screen. Leave one blank to hide it.
+  // Example: shop: 'https://example.com/shop'
+  links: { shop: '', website: '', instagram: '', facebook: '', youtube: '' },
+
   loginDomain: 'stayingfit.app'           // must match login_email() in supabase/setup.sql; don't change
 };

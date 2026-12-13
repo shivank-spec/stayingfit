@@ -513,7 +513,7 @@ async function loadClient() {
   const [w, d, p, b, t, lq, tk] = await Promise.all([
     S.sb.from('weights').select('d,kg').eq('client_id', c.id).order('d'),
     S.sb.from('day_logs').select('*').eq('client_id', c.id).eq('d', TODAY).maybeSingle(),
-    S.sb.from('diets').select('id,start_date,meals,notes,morning,night,created_at').eq('client_id', c.id).order('start_date', { ascending: false }).limit(8),
+    S.sb.from('diets').select('id,start_date,meals,notes,morning,night,created_at,i18n').eq('client_id', c.id).order('start_date', { ascending: false }).limit(8),
     S.sb.rpc('leaderboard'),
     S.sb.from('blood_tests').select('*').eq('client_id', c.id).order('d'),
     S.sb.from('liquids').select('id,name,when_text,sort').eq('client_id', c.id).eq('active', true).order('sort'),
@@ -686,14 +686,17 @@ function renderClient() {
   const nxTxt = diet && nx ? 'Your next diet starts ' + startsTxt(nx) + '.<span class="home-only"> Open Diet to read it.</span>' : '';
   $('#pl-eyebrow').textContent = !shown ? 'Your diet' : !diet ? 'Your diet · starts ' + startsTxt(nx) : dn <= 4 ? 'Your diet · day ' + dn + ' of 4' : 'Your diet · new one due';
   $('#pl-h').textContent = 'From ' + COACH;
-  $('#plan-today').innerHTML = (shown ? dietHtml(shown, 96)
+  const lg = curLang();
+  $('#plan-today').innerHTML = (shown ? dietHtml(shown, 96, lg)
     + '<div class="diet-foot"><span class="diet-dots" aria-hidden="true">' + [1, 2, 3, 4].map((k) => '<i class="' + (k < dn ? 'past' : k === dn ? 'now' : '') + '"></i>').join('') + '</span><span class="small">'
     + (!diet ? 'Day 1 is ' + fmtDay(d1) + '. Follow it until ' + fmtDay(addDays(d1, 3)) + '.'
       : dn < 4 ? 'Follow this until ' + fmtDay(addDays(d1, 3)) + '. ' + (nxTxt || 'New diet from ' + fmtDay(addDays(d1, 4)) + '.')
       : dn === 4 ? 'Last day of this diet. ' + (nxTxt || esc(COACH) + ' will send your next one.')
       : nxTxt ? nxTxt + ' Keep following this one until then.' : esc(COACH) + ' will send your next diet soon. Keep following this one until then.') + '</span></div>'
-    + (diet && nx ? '<div class="diet-next"><span class="eyebrow">Next diet · starts ' + esc(startsTxt(nx)) + '</span>' + dietHtml(nx, 96) + '</div>' : '')
-    : '<div class="empty">' + esc(COACH) + ' hasn’t added your diet yet. It shows up here as soon as she does.</div>') + detoxBlock();
+    + (diet && nx ? '<div class="diet-next"><span class="eyebrow">Next diet · starts ' + esc(startsTxt(nx)) + '</span>' + dietHtml(nx, 96, lg) + '</div>' : '')
+    : '<div class="empty">' + esc(COACH) + ' hasn’t added your diet yet. It shows up here as soon as she does.</div>')
+    + (shown ? '<div class="row" style="margin-top:12px;align-items:center"><select class="select lang-pick" aria-label="' + LBL[lg].lang + '">' + langOpts(lg) + '</select><button class="ghost" type="button" data-diet-share="' + esc(shown.id) + '">' + LBL[lg].share + '</button></div>' : '') + detoxBlock();
+  renderClientLinks();
   const items = [];
   if (nx && dietDay1(nx) === addDays(TODAY, 1)) items.push(diet ? 'A new diet starts tomorrow' : 'Your diet starts tomorrow');
   items.push('Weigh in to reach a ' + (logged ? streak + 1 : streak ? streak + 1 : 1) + '-day streak');
@@ -856,6 +859,85 @@ $('#ph-in').addEventListener('change', (e) => {
   img.src = url;
 });
 
+// the team's dropdown lists for each meal (a table the team can rewrite in the Diet tab)
+async function loadMealOpts() {
+  const r = await S.sb.from('meal_options').select('category,label,sort').order('sort').order('label');
+  S.mealOpts = {}; if (r.error) return;
+  (r.data || []).forEach((x) => { (S.mealOpts[x.category] = S.mealOpts[x.category] || []).push(x.label); });
+}
+function renderPicks() {
+  MEALS.forEach((name, i) => {
+    const sel = $('#dc-pick-' + i), list = (S.mealOpts || {})[name] || [];
+    const html = '<option value="">Pick from the list…</option>' + list.map((o) => '<option value="' + esc(o) + '">' + esc(o) + '</option>').join('');
+    if (sel.dataset.sig !== html) { sel.innerHTML = html; sel.dataset.sig = html; }
+    sel.hidden = !list.length;
+  });
+}
+function fillMealOpts() { MEALS.forEach((name, i) => { $('#mo-' + i).value = ((S.mealOpts || {})[name] || []).join('\n'); }); }
+$('#mo-box').addEventListener('toggle', (e) => { if (e.target.open) fillMealOpts(); });
+$('#mo-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); if (!isStaff()) return;
+  const b = $('#mo-go'); b.disabled = true; b.innerHTML = '<span class="spin"></span> Saving…';
+  let failed = '';
+  for (let i = 0; i < MEALS.length; i++) {
+    const items = $('#mo-' + i).value.split('\n').map((x) => x.trim()).filter(Boolean);
+    const r = await S.sb.rpc('set_meal_options', { p_category: MEALS[i], p_items: items });
+    if (r.error) { failed = MEALS[i] + ': ' + friendly(r.error); break; }
+  }
+  await loadMealOpts(); renderPicks();
+  b.disabled = false; b.textContent = 'Save lists';
+  if (failed) { $('#mo-err').textContent = failed; $('#mo-err').hidden = false; } else { $('#mo-err').hidden = true; toast('Dropdown lists saved'); }
+});
+$('#dc-form').addEventListener('change', (e) => {
+  const p = e.target.closest('.dc-pick'); if (!p) return;
+  const ta = $('#dc-m' + p.dataset.pick), v = p.value;
+  if (v) ta.value = ta.value.trim() ? ta.value.trim() + '\n' + v : v;
+  p.value = ''; ta.focus();
+});
+// translations: the team writes the Hindi or Bengali version of a saved diet
+let trDietId = null, trI18n = {};
+function trFill() {
+  const lang = $('#tr-lang').value, v = trI18n[lang] || {}, en = [].concat(...Object.values(S.diets || {})).find((x) => x.id === trDietId) || {};
+  const ph = dietIn(en, 'en');
+  $('#tr-am').value = v.morning || ''; $('#tr-am').placeholder = ph.morning || '';
+  $('#tr-pm').value = v.night || ''; $('#tr-pm').placeholder = ph.night || '';
+  $('#tr-notes').value = v.notes || ''; $('#tr-notes').placeholder = ph.notes || '';
+  MEALS.forEach((_, i) => { $('#tr-m' + i).value = (v.meals || [])[i] || ''; $('#tr-m' + i).placeholder = ph.meals[i] || ''; });
+}
+async function openTranslate(id) {
+  trDietId = id;
+  const r = await S.sb.from('diets').select('i18n').eq('id', id).maybeSingle();
+  if (r.error) return toast(friendly(r.error));
+  trI18n = (r.data && r.data.i18n) || {};
+  $('#tr-err').hidden = true; $('#tr-box').open = true; trFill();
+  $('#tr-box').scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+$('#tr-lang').addEventListener('change', trFill);
+$('#tr-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); if (!isStaff() || !trDietId) return;
+  const lang = $('#tr-lang').value, b = $('#tr-go');
+  const meals = MEALS.map((_, i) => $('#tr-m' + i).value.trim());
+  b.disabled = true; b.innerHTML = '<span class="spin"></span> Saving…';
+  const r = await S.sb.rpc('save_diet_translation', { p_id: trDietId, p_lang: lang, p_morning: $('#tr-am').value.trim() || null, p_meals: meals, p_night: $('#tr-pm').value.trim() || null, p_notes: $('#tr-notes').value.trim() || null });
+  b.disabled = false; b.textContent = 'Save translation';
+  if (r.error) { $('#tr-err').textContent = friendly(r.error); $('#tr-err').hidden = false; return; }
+  $('#tr-err').hidden = true; trI18n[lang] = { morning: $('#tr-am').value.trim(), meals, night: $('#tr-pm').value.trim(), notes: $('#tr-notes').value.trim() };
+  await refreshStaff(); toast('Translation saved');
+});
+// the client's links (set in config.js) and the language picker
+function renderClientLinks() {
+  const K = CFG.links || {}, L = LBL[curLang()], box = $('#c-links');
+  const shop = K.shop ? '<a class="btn" href="' + esc(K.shop) + '" target="_blank" rel="noopener">' + L.shop + '</a>' : '';
+  const soc = [['website', L.web], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']].filter((x) => K[x[0]])
+    .map((x) => '<a class="ghost" href="' + esc(K[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + '</a>').join('');
+  box.innerHTML = shop || soc ? '<div class="row" style="align-items:center;flex-wrap:wrap">' + shop + (soc ? '<span class="small muted">' + L.follow + '</span>' + soc : '') + '</div>' : '';
+  box.hidden = !(shop || soc);
+}
+function langOpts(lg) { return [['en', 'English'], ['hi', 'हिन्दी'], ['bn', 'বাংলা']].map((x) => '<option value="' + x[0] + '"' + (x[0] === lg ? ' selected' : '') + '>' + x[1] + '</option>').join(''); }
+document.addEventListener('change', (e) => {
+  if (!e.target.matches || !e.target.matches('.lang-pick')) return;
+  localStorage.setItem('sf-lang', e.target.value); renderClient();
+});
 function renderClientHealth() {
   const c = S.me, ok = !!c.health_consent_at;
   $('#hs-consent').hidden = ok; $('#hs-body').hidden = !ok; $('#bt-toggle').hidden = !ok;
@@ -870,10 +952,37 @@ function detoxBlock() {
   return '<div class="detox-block"><span class="eyebrow">' + qIco('leaf') + 'Detox menu</span>' + (z.body ? '<p class="detox-text">' + esc(z.body) + '</p>' : '')
     + (z.file_path ? '<a class="ghost" href="' + esc(S.detoxUrl || '#') + '" target="_blank" rel="noopener">Open ' + esc(z.file_name || 'the detox file') + '</a>' : '') + '</div>';
 }
-function dietHtml(diet, w) {
-  const m = dietMeals(diet), row = (name, text) => (text && String(text).trim() ? '<div class="diet-row" style="grid-template-columns:' + w + 'px minmax(0,1fr)"><span class="eyebrow" style="padding-top:3px">' + name + '</span><span style="white-space:pre-line">' + esc(text) + '</span></div>' : '');
-  return row('Morning', diet.morning) + MEALS.map((name, i) => row(name, m[i])).join('') + row('Night', diet.night)
-    + (diet.notes ? '<div class="notice" style="margin-top:12px"><strong>Note:</strong> <span style="white-space:pre-line">' + esc(diet.notes) + '</span></div>' : '');
+// Diet text in the language the client picked. A translation the team has not written yet falls back to English.
+const LANGS = ['en', 'hi', 'bn'];
+const LBL = {
+  en: { morning: 'Morning', night: 'Night', note: 'Note', meals: MEALS, share: 'Share diet', shop: 'Shop Our Teas', follow: 'Follow us', web: 'Website', copied: 'Diet copied to clipboard', lang: 'Language' },
+  hi: { morning: 'सुबह', night: 'रात', note: 'नोट', meals: ['नाश्ता', 'मिड मील', 'दोपहर का खाना', 'स्नैक', 'रात का खाना'], share: 'डाइट शेयर करें', shop: 'हमारी चाय खरीदें', follow: 'हमें फॉलो करें', web: 'वेबसाइट', copied: 'डाइट कॉपी हो गई', lang: 'भाषा' },
+  bn: { morning: 'সকাল', night: 'রাত', note: 'নোট', meals: ['সকালের খাবার', 'মিড মিল', 'দুপুরের খাবার', 'স্ন্যাক', 'রাতের খাবার'], share: 'ডায়েট শেয়ার করুন', shop: 'আমাদের চা কিনুন', follow: 'আমাদের ফলো করুন', web: 'ওয়েবসাইট', copied: 'ডায়েট কপি হয়েছে', lang: 'ভাষা' }
+};
+const curLang = () => { const l = localStorage.getItem('sf-lang'); return LANGS.includes(l) ? l : 'en'; };
+// the diet as the client reads it: { morning, meals[5], night, notes }
+function dietIn(diet, lang) {
+  const m = dietMeals(diet), tr = (lang !== 'en' && diet.i18n && diet.i18n[lang]) || {}, tm = tr.meals || [];
+  return { morning: tr.morning || diet.morning, night: tr.night || diet.night, notes: tr.notes || diet.notes, meals: m.map((x, i) => tm[i] || x) };
+}
+function dietHtml(diet, w, lang) {
+  const L = LBL[lang || 'en'], d = dietIn(diet, lang || 'en'), row = (name, text) => (text && String(text).trim() ? '<div class="diet-row" style="grid-template-columns:' + w + 'px minmax(0,1fr)"><span class="eyebrow" style="padding-top:3px">' + name + '</span><span style="white-space:pre-line">' + esc(text) + '</span></div>' : '');
+  return row(L.morning, d.morning) + L.meals.map((name, i) => row(name, d.meals[i])).join('') + row(L.night, d.night)
+    + (d.notes ? '<div class="notice" style="margin-top:12px"><strong>' + L.note + ':</strong> <span style="white-space:pre-line">' + esc(d.notes) + '</span></div>' : '');
+}
+// plain text for WhatsApp, Messages or any app (the Web Share API)
+function dietText(diet, lang) {
+  const L = LBL[lang || 'en'], d = dietIn(diet, lang || 'en'), line = (name, t) => (t && String(t).trim() ? name + ': ' + String(t).trim() : '');
+  return [COACH + ' · ' + fmtDay(dietDay1(diet)) + ' – ' + fmtDay(addDays(dietDay1(diet), 3)), line(L.morning, d.morning)]
+    .concat(L.meals.map((name, i) => line(name, d.meals[i])), [line(L.night, d.night), d.notes ? L.note + ': ' + d.notes : ''])
+    .filter(Boolean).join('\n');
+}
+async function shareDiet(diet, lang) {
+  const text = dietText(diet, lang), L = LBL[lang || 'en'];
+  try {
+    if (navigator.share) { await navigator.share({ title: COACH + ' · diet', text }); return; }
+    await navigator.clipboard.writeText(text); toast(L.copied);
+  } catch (e) { if (e && e.name !== 'AbortError') toast('Could not share. Try again.'); }
 }
 const TICK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path class="ic" style="stroke-width:3" d="M4 12.5l5 5L20 6.5"/></svg>';
 function renderLiquids() {
@@ -950,6 +1059,7 @@ async function loadStaff() {
     loadComments(), loadThreads()
   ]);
   if (us && !us.error && us.data) S.usage = us.data;
+  await loadMealOpts();
   [c, p, w, d, dt, t, lq, tk].forEach(fixErr);
   S.clients = c.data || []; S.profiles = {}; S.allWeights = {}; S.days = {}; S.diets = {}; S.allTests = {}; S.liq = {}; S.ticks = {};
   (p.data || []).forEach((x) => { S.profiles[x.id] = x; });
@@ -1680,8 +1790,8 @@ function renderDiet() {
   dsel.value = sc.id;
   const all = S.diets[sc.id] || [], dt = curDiet(sc), nx = nextDiet(sc), dn = dt ? dietDay(dt) : 0, st = dietStatus(sc), span = (x) => fmtDay(dietDay1(x)) + ' to ' + fmtDay(addDays(dietDay1(x), 3));
   $('#dc-h').textContent = sc.name; $('#dc-eyebrow').textContent = 'Diet · ' + st[1];
-  $('#dc-current').innerHTML = (dt ? '<div class="notice" style="margin-bottom:6px"><strong>' + (dn <= 4 ? 'Current diet' : 'Last diet') + '</strong> · ' + span(dt) + (dn > 4 && !nx ? ' · ' + esc(first(sc.name)) + ' is still following this until you send a new one' : '') + '</div>' + dietHtml(dt, 96) + '<div class="row" style="margin:8px 0 0"><button class="ghost" type="button" data-diet-edit="' + esc(dt.id) + '">Edit this diet</button></div>' : '')
-    + (nx ? '<div class="notice" style="margin:' + (dt ? 16 : 0) + 'px 0 6px"><strong>' + (dt ? 'Next diet' : 'New diet') + '</strong> · ' + span(nx) + ' · sent, ' + esc(first(sc.name)) + ' can already see it</div>' + dietHtml(nx, 96) + '<div class="row" style="margin:8px 0 0"><button class="ghost" type="button" data-diet-edit="' + esc(nx.id) + '">Edit the next diet</button></div>' : '')
+  $('#dc-current').innerHTML = (dt ? '<div class="notice" style="margin-bottom:6px"><strong>' + (dn <= 4 ? 'Current diet' : 'Last diet') + '</strong> · ' + span(dt) + (dn > 4 && !nx ? ' · ' + esc(first(sc.name)) + ' is still following this until you send a new one' : '') + '</div>' + dietHtml(dt, 96) + '<div class="row" style="margin:8px 0 0"><button class="ghost" type="button" data-diet-edit="' + esc(dt.id) + '">Edit this diet</button><button class="ghost" type="button" data-diet-share="' + esc(dt.id) + '">Share diet</button><button class="ghost" type="button" data-diet-tr="' + esc(dt.id) + '">Translate</button></div>' : '')
+    + (nx ? '<div class="notice" style="margin:' + (dt ? 16 : 0) + 'px 0 6px"><strong>' + (dt ? 'Next diet' : 'New diet') + '</strong> · ' + span(nx) + ' · sent, ' + esc(first(sc.name)) + ' can already see it</div>' + dietHtml(nx, 96) + '<div class="row" style="margin:8px 0 0"><button class="ghost" type="button" data-diet-edit="' + esc(nx.id) + '">Edit the next diet</button><button class="ghost" type="button" data-diet-share="' + esc(nx.id) + '">Share diet</button><button class="ghost" type="button" data-diet-tr="' + esc(nx.id) + '">Translate</button></div>' : '')
     || '<div class="empty">' + esc(first(sc.name)) + ' has no diet yet. Write the first one below.</div>';
   if (S.dietFor !== sc.id) {
     S.dietFor = sc.id; S.dietEdit = null; fillDiet({ meals: [], notes: '' }); $('#dc-err').hidden = true;
@@ -1696,6 +1806,7 @@ function renderDiet() {
   $('#dc-go').textContent = ed ? 'Save changes' : 'Send diet';
   $('#dc-cancel').hidden = !ed;
   renderDetoxStaff(sc);
+  renderPicks();
   $('#dc-copy').hidden = !all.length;
   const others = cs.filter((c) => c.id !== sc.id && (S.diets[c.id] || []).length), fsel = $('#dc-from'), fo = '<option value="">Copy from another client…</option>' + others.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
   fsel.hidden = !others.length; if (fsel.dataset.sig !== fo) { fsel.innerHTML = fo; fsel.dataset.sig = fo; }
@@ -1924,6 +2035,8 @@ document.addEventListener('click', (e) => {
   if (t.dataset.rxKind) { reactPhoto(t); return; }
   if (t.dataset.dietView && isStaff()) { S.dietView = S.dietView === t.dataset.dietView ? null : t.dataset.dietView; renderDiet(); return; }
   if (t.dataset.dietReuse && isStaff()) { const dd = [].concat(...Object.values(S.diets)).find((x) => x.id === t.dataset.dietReuse); if (dd) { S.dietFor = null; S.dietEdit = null; renderDiet(); fillDiet(dd); $('#dc-m0').focus(); } return; }
+  if (t.dataset.dietShare) { const dd = [S.diet, S.dietNext].concat([].concat(...Object.values(S.diets || {}))).filter(Boolean).find((x) => x.id === t.dataset.dietShare); if (dd) shareDiet(dd, isStaff() ? 'en' : curLang()); return; }
+  if (t.dataset.dietTr && isStaff()) { openTranslate(t.dataset.dietTr); return; }
   if (t.dataset.dietEdit && isStaff()) { const dd = (S.diets[S.sel] || []).find((x) => x.id === t.dataset.dietEdit); if (dd) { S.dietEdit = dd.id; S.dietFor = S.sel; fillDiet(dd); $('#dc-start').value = dd.start_date; $('#dc-err').hidden = true; renderDiet(); $('#dc-form').scrollIntoView({ block: 'start', behavior: 'smooth' }); } return; }
   if (t.id === 'dc-cancel' && isStaff()) { S.dietFor = null; S.dietEdit = null; renderDiet(); return; }
   if (t.dataset.dietDel && isStaff()) {
