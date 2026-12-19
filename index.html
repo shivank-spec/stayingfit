@@ -419,6 +419,11 @@
       <section class="card s8" aria-labelledby="dc-h">
         <div class="card-h"><div><span class="eyebrow" id="dc-eyebrow">Diet</span><h2 id="dc-h">Diet</h2></div>
           <div class="field" style="width:220px"><label class="lbl" for="dc-client">Client</label><select class="select" id="dc-client"></select></div></div>
+        <section class="card" id="app-links" style="margin-bottom:16px">
+          <div class="card-h"><div><span class="eyebrow">For the team and clients</span><h2>Links in the app</h2></div></div>
+          <div id="app-links-list"></div>
+          <span class="small muted">These links show on the client's home screen. To change one, send the new link to the developer.</span>
+        </section>
         <div id="dc-current"></div>
         <form id="dc-form" class="dc-form" novalidate>
           <div class="card-h"><strong id="dc-form-h">New diet</strong><span class="dc-tools"><select class="select" id="dc-from" aria-label="Copy a diet from another client"></select><button class="ghost" type="button" id="dc-copy">Start from the last diet</button></span></div>
@@ -534,6 +539,6 @@
 
 <script src="config.js"></script>
 <script src="supabase-2.117.2.js"></script>
-<script src="app.js?v=21"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

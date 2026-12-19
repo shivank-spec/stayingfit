@@ -1785,7 +1785,16 @@ function dietStatus(c) {
   return dn > 4 ? ['over', 'Due ' + (dn - 4) + (dn - 4 === 1 ? ' day ago' : ' days ago'), 1] : dn === 4 ? ['soon', 'Ends today', 2] : ['ok', 'Day ' + dn + ' of 4', 3];
 }
 function fillDiet(dt) { const m = dietMeals(dt); [0, 1, 2, 3, 4].forEach((i) => { $('#dc-m' + i).value = m[i] || ''; }); $('#dc-notes').value = dt.notes || ''; $('#dc-am').value = dt.morning || ''; $('#dc-pm').value = dt.night || ''; }
+// the links the client sees (set in config.js), with copy buttons for the team
+const LINK_LABELS = [['website', 'Website'], ['shop', 'Shop Our Teas'], ['amazon', 'Amazon listing'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']];
+function renderAppLinks() {
+  const K = CFG.links || {};
+  $('#app-links-list').innerHTML = LINK_LABELS.map(([k, l]) => K[k]
+    ? '<div class="list-row"><span style="flex:1;min-width:0"><strong>' + l + '</strong><br><a href="' + esc(K[k]) + '" target="_blank" rel="noopener" class="small" style="word-break:break-all">' + esc(K[k]) + '</a></span><button class="ghost" type="button" data-copy-link="' + esc(K[k]) + '">Copy</button></div>'
+    : '<div class="list-row"><span style="flex:1"><strong>' + l + '</strong> <span class="small muted">not added yet</span></span></div>').join('');
+}
 function renderDiet() {
+  renderAppLinks();
   const rank = new Map(S.clients.map((c) => [c.id, dietStatus(c)[2]]));
   const cs = S.clients.slice().sort((a, b) => rank.get(a.id) - rank.get(b.id) || a.name.localeCompare(b.name));
   if (!S.sel || !cs.find((c) => c.id === S.sel)) { S.sel = cs[0] ? cs[0].id : null; S.dietFor = null; }
@@ -2054,6 +2063,7 @@ document.addEventListener('click', (e) => {
     t.disabled = true; S.sb.rpc('delete_diet', { p_id: t.dataset.dietDel }).then(({ error }) => { if (error) { toast(friendly(error)); t.disabled = false; } else { toast('Diet deleted'); refreshStaff(); } }); return;
   }
   if (t.dataset.firstClient) { setTab('clients'); if ($('#add-form').hidden) $('#add-toggle').click(); return; }
+  if (t.dataset.copyLink) { copyText(t.dataset.copyLink); return; }
   if (t.dataset.copyCred) { copyText(S.cred ? S.cred.text : ''); return; }
   if (t.dataset.credClose) { S.cred = null; renderCred(); return; }
   if (t.dataset.copyDcred) { copyText(S.dcred || ''); return; }
