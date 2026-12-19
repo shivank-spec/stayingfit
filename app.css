@@ -278,3 +278,10 @@ tr.click:hover td{background:var(--soft)}
 .c-links { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; }
 .c-links[hidden] { display: none; }
 .lang-pick { max-width: 150px; }
+
+/* client links row: one tidy line of pills above the hero */
+.c-links .row { gap: 8px; }
+.c-links a { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 16px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; }
+.c-links a.btn { min-height: 40px; }
+.c-links a.ghost { background: var(--card, #fff); border: 1px solid var(--line, #d8dee6); color: inherit; }
+.c-links .small.muted { font-size: 13px; padding: 0 4px; }
