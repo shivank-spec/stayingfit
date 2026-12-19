@@ -695,7 +695,7 @@ function renderClient() {
       : nxTxt ? nxTxt + ' Keep following this one until then.' : esc(COACH) + ' will send your next diet soon. Keep following this one until then.') + '</span></div>'
     + (diet && nx ? '<div class="diet-next"><span class="eyebrow">Next diet · starts ' + esc(startsTxt(nx)) + '</span>' + dietHtml(nx, 96, lg) + '</div>' : '')
     : '<div class="empty">' + esc(COACH) + ' hasn’t added your diet yet. It shows up here as soon as she does.</div>')
-    + (shown ? '<div class="row" style="margin-top:12px;align-items:center"><select class="select lang-pick" aria-label="' + LBL[lg].lang + '">' + langOpts(lg) + '</select><button class="ghost" type="button" data-diet-share="' + esc(shown.id) + '">' + LBL[lg].share + '</button></div>' : '') + detoxBlock();
+    + (shown ? '<div class="row" style="margin-top:12px;align-items:center"><select class="select lang-pick" aria-label="' + LBL[lg].lang + '">' + langOpts(lg) + '</select></div>' : '') + detoxBlock();
   renderClientLinks();
   const items = [];
   if (nx && dietDay1(nx) === addDays(TODAY, 1)) items.push(diet ? 'A new diet starts tomorrow' : 'Your diet starts tomorrow');
@@ -729,7 +729,6 @@ function todayRows() {
   const c = S.me, d = S.day || emptyDay(), meals = d.meals || [], water = d.water || 0, exMin = (d.exercise || []).reduce((a, e) => a + (+e.min || 0), 0), kcal = meals.reduce((a, m) => a + (+m.k || 0), 0);
   const logged = c.last_log_date === TODAY, chg = wChange(S.weights), L = S.liquids || [], ln = L.filter((x) => S.ticked.has(x.id)).length;
   const rows = [['scale', 'forest', 'Morning weigh-in', logged ? curOf(c, S.weights).toFixed(1) + ' kg' + (chg ? ' · ' + wChangeTxt(chg) : '') : 'Log today’s weight · +1 star', logged ? 1 : 0, 'track', 'wt-h', false]];
-  if (L.length) rows.push(['drop', 'slate', 'Daily liquids', ln + ' of ' + L.length + ' taken', ln / L.length, 'diet', 'lq-h', true]);
   rows.push(['drop', 'water', 'Water', water + ' of 10 glasses', Math.min(water / 10, 1), 'track', 'wa-h', true]);
   rows.push(['plate', 'ember', 'Meals', Math.min(meals.length, 3) + ' of 3 logged' + (kcal ? ' · ' + kcal.toLocaleString('en-IN') + ' kcal' : ''), Math.min(meals.length / 3, 1), 'track', 'cal-h', true]);
   rows.push(['run', 'gold', 'Movement', exMin + ' of 30 minutes', Math.min(exMin / 30, 1), 'track', 'ex-h', true]);
