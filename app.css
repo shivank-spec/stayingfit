@@ -285,3 +285,9 @@ tr.click:hover td{background:var(--soft)}
 .c-links a.btn { min-height: 40px; }
 .c-links a.ghost { background: var(--card, #fff); border: 1px solid var(--line, #d8dee6); color: inherit; }
 .c-links .small.muted { font-size: 13px; padding: 0 4px; }
+
+/* veg / non-veg tags on diet meals (optional, set by the team) */
+.veg-pick {max-width: 260px; margin-bottom: 6px}
+.veg-tag {display: inline-block; font-size: 11px; font-weight: 600; line-height: 1; padding: 4px 7px; border-radius: 999px; margin-right: 6px; vertical-align: middle}
+.veg-tag.veg {background: #e7f4ea; color: #1d6b35}
+.veg-tag.nonveg {background: #fbe7e7; color: #9b1c1c}

@@ -8,7 +8,7 @@ if (!document.getElementById('ctabs')) { let again = false; try { again = !sessi
 const CFG = window.STAYINGFIT_CONFIG || {};
 const COACH = CFG.coachName || 'your coach';
 const $ = (s) => document.querySelector(s);
-const APP_VER = '23';
+const APP_VER = '27';
 /* when the app itself breaks on someone's phone, leave a short note for whoever looks after it */
 let errSent = 0; const errSeen = {};
 function reportError(msg, src) {
@@ -602,6 +602,7 @@ function logDay(action, payload, msg) {
 }
 
 function renderClient() {
+  showSteps(S.day);
   const c = S.me; if (!c) return;
   const w = S.weights, d = S.day || emptyDay(), start = num(c.start_kg), goal = num(c.goal_kg);
   const cur = curOf(c, w), lost = start - cur, toGo = goal ? Math.max(cur - goal, 0) : 0;
@@ -903,6 +904,42 @@ $('#dc-form').addEventListener('change', (e) => {
   if (v) ta.value = ta.value.trim() ? ta.value.trim() + '\n' + v : v;
   p.value = ''; ta.focus();
 });
+// free translation without an API key (the team writes in English; the app fills in Hindi, Bengali and Tamil)
+async function gtx(text, tl) {
+  if (!String(text || '').trim()) return '';
+  const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=' + tl + '&dt=t&q=' + encodeURIComponent(text));
+  if (!r.ok) throw new Error('Translation is not available right now.');
+  return (await r.json())[0].map((x) => x[0]).join('').trim();
+}
+async function gtxMeal(m, tl) { const body = untag(m); if (!body.trim()) return withTag(tagOf(m), ''); return withTag(tagOf(m), await gtx(body, tl)); }
+async function translateInto(d, lang) {
+  const [morning, night, notes] = await Promise.all([gtx(d.morning, lang), gtx(d.night, lang), gtx(d.notes, lang)]);
+  const meals = await Promise.all(d.meals.map((m) => gtxMeal(m, lang)));
+  return { morning, night, notes, meals };
+}
+async function autoTranslate(id, d) {
+  const failed = [];
+  for (const lang of ['hi', 'bn', 'ta']) {
+    try {
+      const t = await translateInto(d, lang);
+      const r = await S.sb.rpc('save_diet_translation', { p_id: id, p_lang: lang, p_morning: t.morning || null, p_meals: t.meals, p_night: t.night || null, p_notes: t.notes || null });
+      if (r.error) throw new Error(friendly(r.error));
+    } catch (e) { failed.push(lang); }
+  }
+  toast(failed.length ? 'Translation not finished for ' + failed.join(', ') + '. Use Translate to try again.' : 'Diet translated: Hindi, Bengali, Tamil');
+}
+$('#tr-auto').addEventListener('click', async () => {
+  const lang = $('#tr-lang').value, en = [].concat(...Object.values(S.diets || {})).find((x) => x.id === trDietId), b = $('#tr-auto');
+  if (!en) return;
+  b.disabled = true; b.textContent = 'Translating…';
+  try {
+    const t = await translateInto(dietIn(en, 'en'), lang);
+    $('#tr-am').value = t.morning; $('#tr-pm').value = t.night; $('#tr-notes').value = t.notes;
+    MEALS.forEach((_, i) => { $('#tr-m' + i).value = t.meals[i]; });
+    toast('Filled in. Check it, then save.');
+  } catch (e) { toast('Translation is not available right now.'); }
+  b.disabled = false; b.textContent = 'Translate from English';
+});
 // translations: the team writes the Hindi or Bengali version of a saved diet
 let trDietId = null, trI18n = {};
 function trFill() {
@@ -937,12 +974,12 @@ $('#tr-form').addEventListener('submit', async (e) => {
 function renderClientLinks() {
   const K = CFG.links || {}, L = LBL[curLang()], box = $('#c-links');
   const shop = K.shop ? '<a class="btn" href="' + esc(K.shop) + '" target="_blank" rel="noopener">' + L.shop + '</a>' : '';
-  const soc = [['website', L.web], ['amazon', 'Amazon'], ['amazon2', 'Amazon shop'], ['amazon2help', 'Amazon questions'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']].filter((x) => K[x[0]])
+  const soc = [['website', L.web], ['amazon', 'Amazon'], ['amazon2', 'Staying Clean funnel on Amazon'], ['amazon2help', 'Ask about this product'], ['chamomile', 'Staying Calm Chamomile on Amazon'], ['chamomilehelp', 'Ask about Chamomile'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']].filter((x) => K[x[0]])
     .map((x) => '<a class="ghost" href="' + esc(K[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + '</a>').join('');
   box.innerHTML = shop || soc ? '<div class="row" style="align-items:center;flex-wrap:wrap">' + shop + (soc ? '<span class="small muted">' + L.follow + '</span>' + soc : '') + '</div>' : '';
   box.hidden = !(shop || soc);
 }
-function langOpts(lg) { return [['en', 'English'], ['hi', 'हिन्दी'], ['bn', 'বাংলা']].map((x) => '<option value="' + x[0] + '"' + (x[0] === lg ? ' selected' : '') + '>' + x[1] + '</option>').join(''); }
+function langOpts(lg) { return [['en', 'English'], ['hi', 'हिन्दी'], ['bn', 'বাংলা'], ['ta', 'தமிழ்']].map((x) => '<option value="' + x[0] + '"' + (x[0] === lg ? ' selected' : '') + '>' + x[1] + '</option>').join(''); }
 document.addEventListener('change', (e) => {
   if (!e.target.matches || !e.target.matches('.lang-pick')) return;
   localStorage.setItem('sf-lang', e.target.value); renderClient();
@@ -962,11 +999,12 @@ function detoxBlock() {
     + (z.file_path ? '<a class="ghost" href="' + esc(S.detoxUrl || '#') + '" target="_blank" rel="noopener">Open ' + esc(z.file_name || 'the detox file') + '</a>' : '') + '</div>';
 }
 // Diet text in the language the client picked. A translation the team has not written yet falls back to English.
-const LANGS = ['en', 'hi', 'bn'];
+const LANGS = ['en', 'hi', 'bn', 'ta'];
 const LBL = {
   en: { morning: 'Morning', night: 'Night', note: 'Note', meals: MEALS, share: 'Share diet', shop: 'Shop Our Teas', follow: 'Follow us', web: 'Website', copied: 'Diet copied to clipboard', lang: 'Language' },
   hi: { morning: 'सुबह', night: 'रात', note: 'नोट', meals: ['नाश्ता', 'मिड मील', 'दोपहर का खाना', 'स्नैक', 'रात का खाना'], share: 'डाइट शेयर करें', shop: 'हमारी चाय खरीदें', follow: 'हमें फॉलो करें', web: 'वेबसाइट', copied: 'डाइट कॉपी हो गई', lang: 'भाषा' },
-  bn: { morning: 'সকাল', night: 'রাত', note: 'নোট', meals: ['সকালের খাবার', 'মিড মিল', 'দুপুরের খাবার', 'স্ন্যাক', 'রাতের খাবার'], share: 'ডায়েট শেয়ার করুন', shop: 'আমাদের চা কিনুন', follow: 'আমাদের ফলো করুন', web: 'ওয়েবসাইট', copied: 'ডায়েট কপি হয়েছে', lang: 'ভাষা' }
+  bn: { morning: 'সকাল', night: 'রাত', note: 'নোট', meals: ['সকালের খাবার', 'মিড মিল', 'দুপুরের খাবার', 'স্ন্যাক', 'রাতের খাবার'], share: 'ডায়েট শেয়ার করুন', shop: 'আমাদের চা কিনুন', follow: 'আমাদের ফলো করুন', web: 'ওয়েবসাইট', copied: 'ডায়েট কপি হয়েছে', lang: 'ভাষা' },
+  ta: { morning: 'காலை', night: 'இரவு', note: 'குறிப்பு', meals: ['காலை உணவு', 'இடைவேளை உணவு', 'மதிய உணவு', 'சிற்றுண்டி', 'இரவு உணவு'], share: 'உணவுத் திட்டத்தைப் பகிர்', shop: 'எங்கள் தேநீரை வாங்குங்கள்', follow: 'எங்களைப் பின்தொடருங்கள்', web: 'இணையதளம்', copied: 'நகல் எடுக்கப்பட்டது', lang: 'மொழி' },
 };
 const curLang = () => { const l = localStorage.getItem('sf-lang'); return LANGS.includes(l) ? l : 'en'; };
 // the diet as the client reads it: { morning, meals[5], night, notes }
@@ -974,8 +1012,14 @@ function dietIn(diet, lang) {
   const m = dietMeals(diet), tr = (lang !== 'en' && diet.i18n && diet.i18n[lang]) || {}, tm = tr.meals || [];
   return { morning: tr.morning || diet.morning, night: tr.night || diet.night, notes: tr.notes || diet.notes, meals: m.map((x, i) => tm[i] || x) };
 }
+// a meal can carry an optional "[Veg]" or "[Non-veg]" tag in front of its text
+const TAG_RE = /^\[(Veg|Non-veg)\]\s*/;
+const tagOf = (t) => { const m = String(t || '').match(TAG_RE); return m ? m[1] : ''; };
+const untag = (t) => String(t || '').replace(TAG_RE, '');
+const withTag = (tag, t) => (tag && String(t || '').trim() ? '[' + tag + '] ' + String(t).trim() : String(t || '').trim());
+const tagBadge = (t) => { const g = tagOf(t); return g ? '<span class="veg-tag ' + (g === 'Veg' ? 'veg' : 'nonveg') + '">' + g + '</span>' : ''; };
 function dietHtml(diet, w, lang) {
-  const L = LBL[lang || 'en'], d = dietIn(diet, lang || 'en'), row = (name, text) => (text && String(text).trim() ? '<div class="diet-row" style="grid-template-columns:' + w + 'px minmax(0,1fr)"><span class="eyebrow" style="padding-top:3px">' + name + '</span><span style="white-space:pre-line">' + esc(text) + '</span></div>' : '');
+  const L = LBL[lang || 'en'], d = dietIn(diet, lang || 'en'), row = (name, text) => (text && String(text).trim() ? '<div class="diet-row" style="grid-template-columns:' + w + 'px minmax(0,1fr)"><span class="eyebrow" style="padding-top:3px">' + name + '</span><span style="white-space:pre-line">' + tagBadge(text) + esc(untag(text)) + '</span></div>' : '');
   return row(L.morning, d.morning) + L.meals.map((name, i) => row(name, d.meals[i])).join('') + row(L.night, d.night)
     + (d.notes ? '<div class="notice" style="margin-top:12px"><strong>' + L.note + ':</strong> <span style="white-space:pre-line">' + esc(d.notes) + '</span></div>' : '');
 }
@@ -1622,6 +1666,10 @@ async function renderDrawer() {
   body.innerHTML = h; body.scrollTop = keep;
   renderChart(c.goal_kg ? num(c.goal_kg) : null, ws, $('#dr-chart'), num(c.start_kg));
   loadWeekPhotos(c);
+  if (isStaff()) {
+    body.insertAdjacentHTML('beforeend', swStaffHtml());
+    $('#dsw-form').addEventListener('submit', (e) => { e.preventDefault(); saveSteps(c.id, $('#dsw-date').value, $('#dsw-steps').value, $('#dsw-workout').value, $('#dsw-err'), refreshStaff); });
+  }
   const wf = $('#dw-form');
   if (wf) wf.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1783,9 +1831,9 @@ function dietStatus(c) {
   if (nx && dn >= 4) return ['ok', 'Next starts ' + startsTxt(nx), 3];
   return dn > 4 ? ['over', 'Due ' + (dn - 4) + (dn - 4 === 1 ? ' day ago' : ' days ago'), 1] : dn === 4 ? ['soon', 'Ends today', 2] : ['ok', 'Day ' + dn + ' of 4', 3];
 }
-function fillDiet(dt) { const m = dietMeals(dt); [0, 1, 2, 3, 4].forEach((i) => { $('#dc-m' + i).value = m[i] || ''; }); $('#dc-notes').value = dt.notes || ''; $('#dc-am').value = dt.morning || ''; $('#dc-pm').value = dt.night || ''; }
+function fillDiet(dt) { const m = dietMeals(dt); [0, 1, 2, 3, 4].forEach((i) => { $('#dc-m' + i).value = untag(m[i]); $('#dc-veg-' + i).value = tagOf(m[i]); }); $('#dc-notes').value = dt.notes || ''; $('#dc-am').value = dt.morning || ''; $('#dc-pm').value = dt.night || ''; }
 // the links the client sees (set in config.js), with copy buttons for the team
-const LINK_LABELS = [['website', 'Website'], ['shop', 'Shop Our Teas'], ['amazon', 'Amazon listing'], ['amazon2', 'Amazon shop (new)'], ['amazon2help', 'Amazon product questions'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']];
+const LINK_LABELS = [['website', 'Website'], ['shop', 'Shop Our Teas'], ['amazon', 'Amazon listing'], ['amazon2', 'Staying Clean funnel on Amazon'], ['amazon2help', 'Staying Clean product questions'], ['chamomile', 'Staying Calm Chamomile on Amazon'], ['chamomilehelp', 'Chamomile product questions'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']];
 function renderAppLinks() {
   const K = CFG.links || {};
   $('#app-links-list').innerHTML = LINK_LABELS.map(([k, l]) => K[k]
@@ -1793,7 +1841,7 @@ function renderAppLinks() {
     : '<div class="list-row"><span style="flex:1"><strong>' + l + '</strong> <span class="small muted">not added yet</span></span></div>').join('');
 }
 function renderDiet() {
-  renderAppLinks();
+  renderAppLinks(); loadRecipes();
   const rank = new Map(S.clients.map((c) => [c.id, dietStatus(c)[2]]));
   const cs = S.clients.slice().sort((a, b) => rank.get(a.id) - rank.get(b.id) || a.name.localeCompare(b.name));
   if (!S.sel || !cs.find((c) => c.id === S.sel)) { S.sel = cs[0] ? cs[0].id : null; S.dietFor = null; }
@@ -1842,13 +1890,14 @@ $('#dc-from').addEventListener('change', (e) => { const id = e.target.value, all
 $('#dc-form').addEventListener('submit', async (e) => {
   e.preventDefault(); if (!isStaff() || !S.sel) return;
   const err = $('#dc-err'), fail = (m) => { err.textContent = m; err.hidden = false; };
-  const meals = [0, 1, 2, 3, 4].map((i) => $('#dc-m' + i).value.trim()), start = $('#dc-start').value, c = S.clients.find((x) => x.id === S.sel);
-  if (!meals.some(Boolean)) return fail('Write at least one meal.');
+  const texts = [0, 1, 2, 3, 4].map((i) => $('#dc-m' + i).value.trim()), meals = texts.map((x, i) => withTag($('#dc-veg-' + i).value, x)), start = $('#dc-start').value, c = S.clients.find((x) => x.id === S.sel);
+  if (!texts.some(Boolean)) return fail('Write at least one meal.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return fail('Pick the day this diet starts.');
   err.hidden = true; const b = $('#dc-go'), editing = !!S.dietEdit; b.disabled = true; b.innerHTML = '<span class="spin"></span> ' + (editing ? 'Saving…' : 'Sending…');
   const r = await S.sb.rpc('save_diet', { p_client: S.sel, p_start: start, p_meals: meals, p_notes: $('#dc-notes').value.trim() || null, p_morning: $('#dc-am').value.trim() || null, p_night: $('#dc-pm').value.trim() || null });
   b.disabled = false; b.textContent = editing ? 'Save changes' : 'Send diet';
   if (r.error) return fail(friendly(r.error));
+  if (r.data) autoTranslate(r.data, { morning: $('#dc-am').value.trim(), meals, night: $('#dc-pm').value.trim(), notes: $('#dc-notes').value.trim() });
   S.dietFor = null; S.dietEdit = null; toast((editing ? 'Changes saved for ' : 'Diet sent to ') + first(c.name)); await refreshStaff();
 });
 
@@ -2131,4 +2180,55 @@ Object.entries(CARD_ICONS).forEach(([hid, [ic, col]]) => {
 
 syncSound(); syncOnline();
 boot().catch((e) => { $('#loading-text').textContent = friendly(e); show('gate-loading'); });
+// steps and a typed workout: the client types today's; the team can type them for any day in the last 14
+function showSteps(d) {
+  const sw = $('#sw-steps'), sk = $('#sw-workout');
+  if (sw && document.activeElement !== sw) sw.value = d && d.steps != null ? d.steps : '';
+  if (sk && document.activeElement !== sk) sk.value = (d && d.workout_note) || '';
+}
+async function saveSteps(cid, day, stepsRaw, workoutRaw, errEl, after) {
+  const fail = (m) => { errEl.textContent = m; errEl.hidden = false; };
+  const steps = String(stepsRaw || '').trim() === '' ? null : parseInt(stepsRaw, 10);
+  if (steps !== null && !(steps >= 0 && steps <= 200000)) return fail('Enter the steps as a number, like 6500.');
+  errEl.hidden = true;
+  const a = await S.sb.rpc('set_steps', { p_client: cid, p_d: day, p_steps: steps });
+  if (a.error) return fail(friendly(a.error));
+  const b = await S.sb.rpc('set_workout', { p_client: cid, p_d: day, p_text: String(workoutRaw || '').trim() || null });
+  if (b.error) return fail(friendly(b.error));
+  toast('Saved'); await after();
+}
+$('#sw-form').addEventListener('submit', (e) => { e.preventDefault(); if (S.me) saveSteps(S.me.id, TODAY, $('#sw-steps').value, $('#sw-workout').value, $('#sw-err'), refreshClient); });
+function swStaffHtml() {
+  return '<form class="card" id="dsw-form" style="padding:18px;gap:10px;animation:none" novalidate><span class="eyebrow">Steps and workout</span><span class="small muted">Optional. The client can type these too.</span>'
+    + '<div class="row" style="align-items:flex-end"><div class="field"><label class="lbl" for="dsw-date">Day</label><input class="input" id="dsw-date" type="date" value="' + TODAY + '" min="' + addDays(TODAY, -14) + '" max="' + TODAY + '"></div>'
+    + '<div class="field" style="width:150px"><label class="lbl" for="dsw-steps">Steps</label><input class="input num" id="dsw-steps" type="number" min="0" max="200000" inputmode="numeric" placeholder="e.g. 6500"></div>'
+    + '<div class="field" style="flex:1;min-width:200px"><label class="lbl" for="dsw-workout">Workout</label><input class="input" id="dsw-workout" type="text" maxlength="200" placeholder="e.g. 30 min yoga"></div></div>'
+    + '<div class="err" id="dsw-err" role="alert" hidden></div><div class="row"><button class="ghost" type="submit" id="dsw-go">Save steps and workout</button></div></form>';
+}
+
+// recipes: kept by the team only (table `recipes`, staff-only RLS)
+async function loadRecipes() {
+  if (!isStaff() || !$('#rc-list')) return;
+  const r = await S.sb.from('recipes').select('id,title,body,created_at').order('created_at', { ascending: false });
+  if (r.error) { $('#rc-list').textContent = friendly(r.error); return; }
+  $('#rc-list').innerHTML = (r.data || []).length
+    ? r.data.map((x) => '<details style="padding:10px 0;border-top:1px solid var(--line)"><summary><strong>' + esc(x.title) + '</strong></summary><pre class="small" style="white-space:pre-wrap;font:inherit;margin:8px 0">' + esc(x.body) + '</pre><button class="ghost" type="button" data-rc-del="' + esc(x.id) + '">Delete recipe</button></details>').join('')
+    : '<span class="small muted">No recipes yet.</span>';
+}
+$('#rc-list').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-rc-del]'); if (!b || !isStaff() || !confirm('Delete this recipe? This cannot be undone.')) return;
+  const r = await S.sb.from('recipes').delete().eq('id', b.dataset.rcDel);
+  if (r.error) return toast(friendly(r.error));
+  toast('Recipe deleted'); loadRecipes();
+});
+$('#rc-form').addEventListener('submit', async (e) => {
+  e.preventDefault(); if (!isStaff()) return;
+  const t = $('#rc-title').value.trim(), b = $('#rc-body').value.trim(), err = $('#rc-err');
+  if (!t) { err.textContent = 'Give the recipe a name.'; err.hidden = false; return; }
+  err.hidden = true;
+  const r = await S.sb.from('recipes').insert({ title: t, body: b, created_by: S.session.user.id });
+  if (r.error) { err.textContent = friendly(r.error); err.hidden = false; return; }
+  $('#rc-title').value = ''; $('#rc-body').value = ''; toast('Recipe saved'); loadRecipes();
+});
+
 })();
