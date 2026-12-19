@@ -15,6 +15,8 @@ window.STAYINGFIT_CONFIG = {
     shop: 'https://share.google/q7Zn9xmcF3QdmHhCG',     // "Shop Our Teas" (from the team's group)
     website: 'https://share.google/pFrgKQOdJuppEk1Mt',  // Website (from the team's group)
     amazon: 'https://amzn.in/d/018tA51K',               // Amazon listing, Staying Slim Cinnamon Green Tea
+    amazon2: 'https://amzn.in/d/0fsHOI0q',              // Amazon: shop on Amazon (new link from the team)
+    amazon2help: 'https://amzn.in/d/0aOoAtbg',          // Amazon: product questions, ask Alexa (new link from the team)
     instagram: '', facebook: '', youtube: ''            // not posted in the group yet
   },
 

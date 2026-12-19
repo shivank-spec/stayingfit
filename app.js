@@ -937,7 +937,7 @@ $('#tr-form').addEventListener('submit', async (e) => {
 function renderClientLinks() {
   const K = CFG.links || {}, L = LBL[curLang()], box = $('#c-links');
   const shop = K.shop ? '<a class="btn" href="' + esc(K.shop) + '" target="_blank" rel="noopener">' + L.shop + '</a>' : '';
-  const soc = [['website', L.web], ['amazon', 'Amazon'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']].filter((x) => K[x[0]])
+  const soc = [['website', L.web], ['amazon', 'Amazon'], ['amazon2', 'Amazon shop'], ['amazon2help', 'Amazon questions'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']].filter((x) => K[x[0]])
     .map((x) => '<a class="ghost" href="' + esc(K[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + '</a>').join('');
   box.innerHTML = shop || soc ? '<div class="row" style="align-items:center;flex-wrap:wrap">' + shop + (soc ? '<span class="small muted">' + L.follow + '</span>' + soc : '') + '</div>' : '';
   box.hidden = !(shop || soc);
@@ -1785,7 +1785,7 @@ function dietStatus(c) {
 }
 function fillDiet(dt) { const m = dietMeals(dt); [0, 1, 2, 3, 4].forEach((i) => { $('#dc-m' + i).value = m[i] || ''; }); $('#dc-notes').value = dt.notes || ''; $('#dc-am').value = dt.morning || ''; $('#dc-pm').value = dt.night || ''; }
 // the links the client sees (set in config.js), with copy buttons for the team
-const LINK_LABELS = [['website', 'Website'], ['shop', 'Shop Our Teas'], ['amazon', 'Amazon listing'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']];
+const LINK_LABELS = [['website', 'Website'], ['shop', 'Shop Our Teas'], ['amazon', 'Amazon listing'], ['amazon2', 'Amazon shop (new)'], ['amazon2help', 'Amazon product questions'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']];
 function renderAppLinks() {
   const K = CFG.links || {};
   $('#app-links-list').innerHTML = LINK_LABELS.map(([k, l]) => K[k]
