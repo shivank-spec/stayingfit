@@ -514,7 +514,7 @@ async function loadClient() {
     S.sb.from('weights').select('d,kg').eq('client_id', c.id).order('d'),
     S.sb.from('day_logs').select('*').eq('client_id', c.id).eq('d', TODAY).maybeSingle(),
     S.sb.from('diets').select('id,start_date,meals,notes,morning,night,created_at,i18n').eq('client_id', c.id).order('start_date', { ascending: false }).limit(8),
-    S.sb.rpc('leaderboard'),
+    S.sb.rpc('leaderboard_mine'),
     S.sb.from('blood_tests').select('*').eq('client_id', c.id).order('d'),
     S.sb.from('liquids').select('id,name,when_text,sort').eq('client_id', c.id).eq('active', true).order('sort'),
     S.sb.from('liquid_ticks').select('liquid_id').eq('client_id', c.id).eq('d', TODAY)
@@ -524,7 +524,7 @@ async function loadClient() {
   S.day = d.data || emptyDay();
   { const ds = dietsOf(p.data); S.diet = ds.cur; S.dietNext = ds.next; }
   S.liquids = lq.data || []; S.ticked = new Set((tk.data || []).map((x) => x.liquid_id));
-  S.board = b.data || [];
+  S.lbMine = b.data || null; S.board = [];
   S.tests = t.data || [];
   { const dz = await S.sb.from('detox_menus').select('body,file_path,file_name').eq('client_id', c.id).maybeSingle(); S.detoxMine = dz.data || null; S.detoxUrl = null; }
   if (S.detoxMine && S.detoxMine.file_path) { const s = await S.sb.storage.from('detox').createSignedUrl(S.detoxMine.file_path, 3600); S.detoxUrl = s.data ? s.data.signedUrl : null; }
@@ -755,7 +755,17 @@ function paintGlasses(water) {
     b.querySelector('.wf').style.transform = 'translateY(' + (full ? 0 : 88) + 'px)';
   });
 }
+// clients see only their own place (no other clients' names, no count); the team sees the full list
+function renderMyRank() {
+  const m = S.lbMine, key = S.lb;
+  document.querySelectorAll('.lbtab').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lb === key ? 'true' : 'false'));
+  if (!m) { $('#lb-h').textContent = 'Leaderboard'; $('#lb').innerHTML = '<div class="empty" style="margin:0 24px 24px">Your place shows here once you start logging.</div>'; return; }
+  const r = m[key], v = key === 'loss' ? +m.loss_pct : key === 'stars' ? m.stars_v : m.streak_v;
+  $('#lb-h').textContent = 'You’re #' + r + ' on ' + (key === 'loss' ? 'weight lost' : key);
+  $('#lb').innerHTML = '<div class="lb-row me"><span class="rank' + (r === 1 ? ' first' : '') + '">' + r + '</span><span class="avatar">' + esc(initials(S.me && S.me.name)) + '</span><strong style="font-size:15px">You</strong><div class="lb-track" style="background:var(--soft)"><div class="lb-bar" style="width:100%"></div></div><span class="mono num" style="text-align:right;font-size:13px">' + (key === 'loss' ? v.toFixed(1) + '%' : v) + '</span></div>';
+}
 function renderLeaderboard() {
+  if (!isStaff()) return renderMyRank();
   const key = S.lb, rows = S.board.map((r) => ({ ...r, loss_pct: +r.loss_pct, past_pct: +r.past_pct }));
   if (!rows.length) { $('#lb').innerHTML = '<div class="empty" style="margin:0 24px 24px">The leaderboard fills in as clients log.</div>'; return; }
   const val = (x) => key === 'loss' ? x.loss_pct : key === 'stars' ? x.stars : x.streak;
