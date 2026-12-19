@@ -11,7 +11,12 @@ window.STAYINGFIT_CONFIG = {
   appUrl: '',                             // the link put in login messages; leave blank to use this site's address
   // links shown to clients on the home screen. Leave one blank to hide it.
   // Example: shop: 'https://example.com/shop'
-  links: { shop: '', website: '', instagram: '', facebook: '', youtube: '' },
+  links: {
+    shop: 'https://share.google/q7Zn9xmcF3QdmHhCG',     // "Shop Our Teas" (from the team's group)
+    website: 'https://share.google/pFrgKQOdJuppEk1Mt',  // Website (from the team's group)
+    amazon: 'https://amzn.in/d/018tA51K',               // Amazon listing, Staying Slim Cinnamon Green Tea
+    instagram: '', facebook: '', youtube: ''            // not posted in the group yet
+  },
 
   loginDomain: 'stayingfit.app'           // must match login_email() in supabase/setup.sql; don't change
 };

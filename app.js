@@ -938,7 +938,7 @@ $('#tr-form').addEventListener('submit', async (e) => {
 function renderClientLinks() {
   const K = CFG.links || {}, L = LBL[curLang()], box = $('#c-links');
   const shop = K.shop ? '<a class="btn" href="' + esc(K.shop) + '" target="_blank" rel="noopener">' + L.shop + '</a>' : '';
-  const soc = [['website', L.web], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']].filter((x) => K[x[0]])
+  const soc = [['website', L.web], ['amazon', 'Amazon'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']].filter((x) => K[x[0]])
     .map((x) => '<a class="ghost" href="' + esc(K[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + '</a>').join('');
   box.innerHTML = shop || soc ? '<div class="row" style="align-items:center;flex-wrap:wrap">' + shop + (soc ? '<span class="small muted">' + L.follow + '</span>' + soc : '') + '</div>' : '';
   box.hidden = !(shop || soc);
