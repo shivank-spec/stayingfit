@@ -8,7 +8,7 @@ if (!document.getElementById('ctabs')) { let again = false; try { again = !sessi
 const CFG = window.STAYINGFIT_CONFIG || {};
 const COACH = CFG.coachName || 'your coach';
 const $ = (s) => document.querySelector(s);
-const APP_VER = '15';
+const APP_VER = '23';
 /* when the app itself breaks on someone's phone, leave a short note for whoever looks after it */
 let errSent = 0; const errSeen = {};
 function reportError(msg, src) {
