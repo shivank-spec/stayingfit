@@ -274,18 +274,50 @@ tr.click:hover td{background:var(--soft)}
 .rx-b:disabled{opacity:.6;cursor:default}
 .pz-rx{padding:10px 16px 0}
 
-/* client links (website, shop, social) and the language picker */
-.c-links { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; }
+/* client links: one card above the hero. The shop and the website first, then each tea, then the social pages.
+   On a phone a tea is a row (its name, then short buttons); from 640px each button carries the full wording. */
+.c-links { display: grid; gap: 14px; margin: 0 0 16px; padding: 14px; background: var(--card, #fff); border-radius: var(--r, 20px); box-shadow: var(--sh); animation: tabin .22s ease-out both; }
 .c-links[hidden] { display: none; }
+.c-links a { display: inline-flex; align-items: center; justify-content: center; min-width: 0; border-radius: 999px; text-decoration: none; white-space: nowrap; transition: transform 160ms cubic-bezier(.23, 1, .32, 1), background-color 160ms ease; }
+.c-links a:active { transform: scale(.97); }
+.c-links a.ghost { position: relative; height: auto; min-height: 38px; padding: 0 14px; border: 0; background: var(--soft, #edf2f5); color: var(--ink, #0e2532); }
+.lk-shop { display: flex; flex-wrap: wrap; gap: 8px; }
+.lk-shop a { flex: 1 1 auto; }
+.lk-shop a.btn { flex-grow: 2; }
+.lk-shop a.ghost { min-height: 46px; padding: 0 18px; font-size: 14px; font-weight: 700; }
+.lk-teas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lk-teas li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 38px; }
+.lk-name { flex: 1 1 104px; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.25; }
+.lk-acts { display: flex; gap: 8px; }
+.lk-l { display: none; }
+.lk-follow { display: grid; gap: 8px; }
+.lk-soc { display: grid; grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 8px; }   /* three in a row even on the narrowest phone */
+.lk-soc a { padding: 0 4px; }
+/* a finger gets a 44px target without the buttons growing: the tap area reaches 3px past each button, above and below */
+@media (pointer: coarse) { .c-links a.ghost::after { content: ''; position: absolute; inset: -3px 0; } }
+@media (hover: hover) and (pointer: fine) { .c-links a.ghost:hover { background: #e0e8ed; } }
+@media (min-width: 640px) {
+  .c-links { padding: 18px; gap: 16px; }
+  .lk-name, .lk-s { display: none; }
+  .lk-l { display: inline; }
+  .lk-shop a, .lk-shop a.btn { flex: 0 0 auto; }
+  .lk-soc { display: flex; flex-wrap: wrap; }
+  .lk-soc a { padding: 0 14px; }
+  .lk-teas { grid-template-columns: repeat(2, minmax(0, max-content)); gap: 8px; }
+  .lk-teas li, .lk-acts { display: contents; }
+  .c-links .lk-teas a.ghost { padding: 7px 14px; border-radius: 19px; white-space: normal; text-align: center; text-wrap: balance; line-height: 1.25; }   /* a long label wraps inside its button, it never spills out of the card */
+  .lk-acts a:first-child { grid-column: 1; }
+  .lk-acts a + a { grid-column: 2; }
+  .lk-follow { display: flex; align-items: center; gap: 12px; }
+}
+/* a wide screen: the shop and the social pages on the left, the teas on the right */
+@media (min-width: 1040px) {
+  .c-links.lk-split { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "shop teas" "follow teas"; column-gap: 26px; }
+  .lk-split .lk-shop { grid-area: shop; align-self: start; }
+  .lk-split .lk-follow { grid-area: follow; align-self: end; display: grid; gap: 8px; }
+  .lk-split .lk-teas { grid-area: teas; align-content: center; min-width: 0; padding-left: 26px; border-left: 1px solid var(--line, #e1e8ed); }
+}
 .lang-pick { max-width: 150px; }
-
-/* client links row: one tidy line of pills above the hero */
-.c-links .row { gap: 8px; }
-.c-links a { text-decoration: none; display: inline-flex; align-items: center; justify-content: center; min-height: 38px; padding: 0 16px; border-radius: 999px; font-size: 14px; font-weight: 600; white-space: nowrap; }
-.c-links a.btn { min-height: 40px; }
-.c-links a.ghost { background: var(--card, #fff); border: 1px solid var(--line, #d8dee6); color: inherit; }
-.c-links .small.muted { font-size: 13px; padding: 0 4px; }
-
 /* veg / non-veg tags on diet meals (optional, set by the team) */
 .veg-pick {max-width: 260px; margin-bottom: 6px}
 .veg-tag {display: inline-block; font-size: 11px; font-weight: 600; line-height: 1; padding: 4px 7px; border-radius: 999px; margin-right: 6px; vertical-align: middle}

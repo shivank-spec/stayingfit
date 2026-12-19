@@ -12,14 +12,18 @@ window.STAYINGFIT_CONFIG = {
   // links shown to clients on the home screen. Leave one blank to hide it.
   // Example: shop: 'https://example.com/shop'
   links: {
-    shop: 'https://share.google/q7Zn9xmcF3QdmHhCG',     // "Shop Our Teas" (from the team's group)
-    website: 'https://share.google/pFrgKQOdJuppEk1Mt',  // Website (from the team's group)
-    amazon: 'https://amzn.in/d/018tA51K',               // Amazon listing, Staying Slim Cinnamon Green Tea
-    amazon2: 'https://amzn.in/d/0fsHOI0q',              // Amazon: shop on Amazon (new link from the team)
-    amazon2help: 'https://amzn.in/d/0aOoAtbg',          // Amazon: product questions, ask Alexa (new link from the team)
-    chamomile: 'https://amzn.in/d/0gjXZHxO',            // Amazon: Staying Calm Chamomile shop
-    chamomilehelp: 'https://amzn.in/d/0a16Wjw0',        // Amazon: Chamomile product questions
-    instagram: '', facebook: '', youtube: ''            // not posted in the group yet
+    shop: 'https://www.stayingfit.in/shop/',            // "Shop Our Teas" (where the team's share link opens)
+    website: 'https://www.stayingfit.in/',              // Website (where the team's share link opens)
+    amazon: 'https://amzn.in/d/018tA51K',               // Amazon: Staying Slim Cinnamon
+    amazon2: 'https://amzn.in/d/0fsHOI0q',              // Amazon: Staying Clean Fennel
+    amazon2help: 'https://amzn.in/d/0aOoAtbg',          // Amazon: ask about Staying Clean Fennel
+    chamomile: 'https://amzn.in/d/0gjXZHxO',            // Amazon: Staying Calm Chamomile
+    chamomilehelp: 'https://amzn.in/d/0a16Wjw0',        // Amazon: ask about Staying Calm Chamomile
+    // the social pages linked from www.stayingfit.in
+    instagram: 'https://www.instagram.com/a_toast_to_health/',
+    youtube: 'https://www.youtube.com/@A_toast_to_health',
+    linkedin: 'https://www.linkedin.com/in/pushpanjali-khaitan-901a29301/',
+    facebook: ''                                        // not asked for yet
   },
 
   loginDomain: 'stayingfit.app'           // must match login_email() in supabase/setup.sql; don't change

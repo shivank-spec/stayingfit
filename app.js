@@ -8,7 +8,7 @@ if (!document.getElementById('ctabs')) { let again = false; try { again = !sessi
 const CFG = window.STAYINGFIT_CONFIG || {};
 const COACH = CFG.coachName || 'your coach';
 const $ = (s) => document.querySelector(s);
-const APP_VER = '27';
+const APP_VER = '28';
 /* when the app itself breaks on someone's phone, leave a short note for whoever looks after it */
 let errSent = 0; const errSeen = {};
 function reportError(msg, src) {
@@ -319,7 +319,7 @@ function signedOut() {
   S.rt = null; closeDrawer(); closeModal(); closeZoom(); forgetPush(); navReset();
   Object.assign(S, freshState()); S.session = null;
   document.body.classList.remove('readonly'); delete document.body.dataset.ctab; delete document.body.dataset.stab; setBadge(0);
-  ['#li-pw', '#np-user', '#np-old', '#np-new', '#np-new2'].forEach((s) => { $(s).value = ''; });
+  ['#li-pw', '#np-user', '#np-old', '#np-new', '#np-new2'].forEach((s) => { $(s).value = ''; }); clearSteps();
   $('#view-client').hidden = true; $('#view-staff').hidden = true;
   showLogin();
 }
@@ -970,19 +970,30 @@ $('#tr-form').addEventListener('submit', async (e) => {
   $('#tr-err').hidden = true; trI18n[lang] = { morning: $('#tr-am').value.trim(), meals, night: $('#tr-pm').value.trim(), notes: $('#tr-notes').value.trim() };
   await refreshStaff(); toast('Translation saved');
 });
-// the client's links (set in config.js) and the language picker
+// the client's links (set in config.js): the shop and the website, each tea on Amazon, then the social pages.
+// Each tea: [its name, the config key of its Amazon page, the config key of its "ask about it" page]
+const TEAS = [['Staying Slim Cinnamon', 'amazon', ''], ['Staying Clean Fennel', 'amazon2', 'amazon2help'], ['Staying Calm Chamomile', 'chamomile', 'chamomilehelp']];
+const SOCIALS = [['instagram', 'Instagram'], ['youtube', 'YouTube'], ['linkedin', 'LinkedIn'], ['facebook', 'Facebook']];
+let linksHtml = null;
 function renderClientLinks() {
   const K = CFG.links || {}, L = LBL[curLang()], box = $('#c-links');
-  const shop = K.shop ? '<a class="btn" href="' + esc(K.shop) + '" target="_blank" rel="noopener">' + L.shop + '</a>' : '';
-  const soc = [['website', L.web], ['amazon', 'Amazon'], ['amazon2', 'Staying Clean funnel on Amazon'], ['amazon2help', 'Ask about this product'], ['chamomile', 'Staying Calm Chamomile on Amazon'], ['chamomilehelp', 'Ask about Chamomile'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']].filter((x) => K[x[0]])
-    .map((x) => '<a class="ghost" href="' + esc(K[x[0]]) + '" target="_blank" rel="noopener">' + x[1] + '</a>').join('');
-  box.innerHTML = shop || soc ? '<div class="row" style="align-items:center;flex-wrap:wrap">' + shop + (soc ? '<span class="small muted">' + L.follow + '</span>' + soc : '') + '</div>' : '';
-  box.hidden = !(shop || soc);
+  const a = (cls, url, inner, name) => '<a class="' + cls + '" href="' + esc(url) + '" target="_blank" rel="noopener"' + (name ? ' aria-label="' + esc(name) + '"' : '') + '>' + inner + '</a>';
+  // a tea's link is written out in full where there is room; on a phone it is one short word beside the tea's name
+  const tea = (url, full, short) => a('ghost', url, '<span class="lk-l">' + esc(full) + '</span><span class="lk-s">' + esc(short) + '</span>', full);
+  const shop = (K.shop ? a('btn', K.shop, esc(L.shop)) : '') + (K.website ? a('ghost', K.website, esc(L.web)) : '');
+  const teas = TEAS.filter((t) => K[t[1]] || K[t[2]]).map((t) => '<li><span class="lk-name">' + esc(t[0]) + '</span><span class="lk-acts">'
+    + (K[t[1]] ? tea(K[t[1]], L.onAmazon(t[0]), 'Amazon') : '') + (K[t[2]] ? tea(K[t[2]], L.askAbout(t[0]), L.ask) : '') + '</span></li>').join('');
+  const soc = SOCIALS.filter((s) => K[s[0]]).map((s) => a('ghost', K[s[0]], s[1])).join('');
+  const html = (shop ? '<div class="lk-shop">' + shop + '</div>' : '') + (teas ? '<ul class="lk-teas" role="list">' + teas + '</ul>' : '')
+    + (soc ? '<div class="lk-follow"><span class="eyebrow">' + esc(L.follow) + '</span><div class="lk-soc">' + soc + '</div></div>' : '');
+  if (linksHtml !== html) { box.innerHTML = html; linksHtml = html; }   // left alone when nothing changed, so a link keeps its focus
+  box.classList.toggle('lk-split', !!(teas && (shop || soc)));
+  box.hidden = !html;
 }
 function langOpts(lg) { return [['en', 'English'], ['hi', 'हिन्दी'], ['bn', 'বাংলা'], ['ta', 'தமிழ்']].map((x) => '<option value="' + x[0] + '"' + (x[0] === lg ? ' selected' : '') + '>' + x[1] + '</option>').join(''); }
 document.addEventListener('change', (e) => {
   if (!e.target.matches || !e.target.matches('.lang-pick')) return;
-  localStorage.setItem('sf-lang', e.target.value); renderClient();
+  S.lang = e.target.value; lsSet('sf-lang', S.lang); renderClient();
 });
 function renderClientHealth() {
   const c = S.me, ok = !!c.health_consent_at;
@@ -1001,12 +1012,12 @@ function detoxBlock() {
 // Diet text in the language the client picked. A translation the team has not written yet falls back to English.
 const LANGS = ['en', 'hi', 'bn', 'ta'];
 const LBL = {
-  en: { morning: 'Morning', night: 'Night', note: 'Note', meals: MEALS, share: 'Share diet', shop: 'Shop Our Teas', follow: 'Follow us', web: 'Website', copied: 'Diet copied to clipboard', lang: 'Language' },
-  hi: { morning: 'सुबह', night: 'रात', note: 'नोट', meals: ['नाश्ता', 'मिड मील', 'दोपहर का खाना', 'स्नैक', 'रात का खाना'], share: 'डाइट शेयर करें', shop: 'हमारी चाय खरीदें', follow: 'हमें फॉलो करें', web: 'वेबसाइट', copied: 'डाइट कॉपी हो गई', lang: 'भाषा' },
-  bn: { morning: 'সকাল', night: 'রাত', note: 'নোট', meals: ['সকালের খাবার', 'মিড মিল', 'দুপুরের খাবার', 'স্ন্যাক', 'রাতের খাবার'], share: 'ডায়েট শেয়ার করুন', shop: 'আমাদের চা কিনুন', follow: 'আমাদের ফলো করুন', web: 'ওয়েবসাইট', copied: 'ডায়েট কপি হয়েছে', lang: 'ভাষা' },
-  ta: { morning: 'காலை', night: 'இரவு', note: 'குறிப்பு', meals: ['காலை உணவு', 'இடைவேளை உணவு', 'மதிய உணவு', 'சிற்றுண்டி', 'இரவு உணவு'], share: 'உணவுத் திட்டத்தைப் பகிர்', shop: 'எங்கள் தேநீரை வாங்குங்கள்', follow: 'எங்களைப் பின்தொடருங்கள்', web: 'இணையதளம்', copied: 'நகல் எடுக்கப்பட்டது', lang: 'மொழி' },
+  en: { morning: 'Morning', night: 'Night', note: 'Note', meals: MEALS, share: 'Share diet', shop: 'Shop Our Teas', follow: 'Follow us', web: 'Website', copied: 'Diet copied to clipboard', lang: 'Language', ask: 'Ask', onAmazon: (n) => n + ' on Amazon', askAbout: (n) => 'Ask about ' + n },
+  hi: { morning: 'सुबह', night: 'रात', note: 'नोट', meals: ['नाश्ता', 'मिड मील', 'दोपहर का खाना', 'स्नैक', 'रात का खाना'], share: 'डाइट शेयर करें', shop: 'हमारी चाय खरीदें', follow: 'हमें फॉलो करें', web: 'वेबसाइट', copied: 'डाइट कॉपी हो गई', lang: 'भाषा', ask: 'पूछें', onAmazon: (n) => 'Amazon पर ' + n, askAbout: (n) => n + ' के बारे में पूछें' },
+  bn: { morning: 'সকাল', night: 'রাত', note: 'নোট', meals: ['সকালের খাবার', 'মিড মিল', 'দুপুরের খাবার', 'স্ন্যাক', 'রাতের খাবার'], share: 'ডায়েট শেয়ার করুন', shop: 'আমাদের চা কিনুন', follow: 'আমাদের ফলো করুন', web: 'ওয়েবসাইট', copied: 'ডায়েট কপি হয়েছে', lang: 'ভাষা', ask: 'জিজ্ঞাসা', onAmazon: (n) => 'Amazon-এ ' + n, askAbout: (n) => n + ' সম্পর্কে জিজ্ঞাসা করুন' },
+  ta: { morning: 'காலை', night: 'இரவு', note: 'குறிப்பு', meals: ['காலை உணவு', 'இடைவேளை உணவு', 'மதிய உணவு', 'சிற்றுண்டி', 'இரவு உணவு'], share: 'உணவுத் திட்டத்தைப் பகிர்', shop: 'எங்கள் தேநீரை வாங்குங்கள்', follow: 'எங்களைப் பின்தொடருங்கள்', web: 'இணையதளம்', copied: 'நகல் எடுக்கப்பட்டது', lang: 'மொழி', ask: 'கேளுங்கள்', onAmazon: (n) => 'Amazon-இல் ' + n, askAbout: (n) => n + ' பற்றி கேளுங்கள்' },
 };
-const curLang = () => { const l = localStorage.getItem('sf-lang'); return LANGS.includes(l) ? l : 'en'; };
+const curLang = () => { const l = S.lang || lsGet('sf-lang'); return LANGS.includes(l) ? l : 'en'; };
 // the diet as the client reads it: { morning, meals[5], night, notes }
 function dietIn(diet, lang) {
   const m = dietMeals(diet), tr = (lang !== 'en' && diet.i18n && diet.i18n[lang]) || {}, tm = tr.meals || [];
@@ -1647,10 +1658,11 @@ async function renderDrawer() {
   }
   h += '<div class="d-stats"><div><span class="eyebrow">Current</span><strong class="num">' + curOf(c, ws).toFixed(1) + '</strong><span class="small muted">kg · goal ' + (c.goal_kg ? num(c.goal_kg).toFixed(1) : '—') + '</span>' + (wChange(ws) ? '<span class="small">' + wChangeHtml(wChange(ws)) + '</span>' : '') + '</div><div><span class="eyebrow">Lost</span><strong class="num">' + lossPctOf(c, ws).toFixed(1) + '%</strong><span class="small muted">' + (num(c.start_kg) - curOf(c, ws)).toFixed(1) + ' kg</span></div><div><span class="eyebrow">Stars</span><strong class="num">' + c.stars + '</strong><span class="small muted">level ' + (Math.floor(c.stars / 50) + 1) + '</span></div><div><span class="eyebrow">Streak</span><strong class="num">' + liveStreak(c) + '</strong><span class="small muted">days</span></div></div>'
     + '<form class="card" id="dn-form" style="padding:18px;gap:10px;animation:none" novalidate><label class="eyebrow" for="dn-text">Private notes · clients never see this</label><textarea class="ta" id="dn-text" maxlength="2000" rows="3" placeholder="e.g. Vegetarian, no onion or garlic. Travels on weekends. Prefers a call after 6 pm.">' + esc(ndraft != null ? ndraft : nt ? nt.body : '') + '</textarea><div class="err" id="dn-err" role="alert" hidden></div><div class="row" style="align-items:center"><button class="ghost" type="submit" id="dn-save" style="height:40px">Save note</button><span class="small muted" id="dn-meta">' + (ndraft != null ? 'Not saved yet' : nt ? 'Saved ' + fmtShort(isoDay(nt.updated_at)) + (nby ? ' by ' + esc(first(nby.display_name)) : '') : 'Only you and ' + (isCoach() ? 'the assistant' : esc(COACH)) + ' can read this.') + '</span></div></form>'
-    + (isStaff() ? '<form class="card" id="dw-form" style="padding:18px;gap:10px;animation:none" novalidate><span class="eyebrow">Enter a weight by hand</span><span class="small muted">For a weight the client sent in the group. It doesn’t add stars or change the streak.</span><div class="row" style="align-items:flex-end"><div class="field"><label class="lbl" for="dw-date">Day</label><input class="input" id="dw-date" type="date" value="' + TODAY + '" min="' + addDays(TODAY, -14) + '" max="' + TODAY + '"></div><div class="field"><label class="lbl" for="dw-kg">Weight (kg)</label><input class="input num" id="dw-kg" type="number" step="0.1" min="30" max="250" inputmode="decimal" placeholder="e.g. 73.6"></div><button class="btn" type="submit" id="dw-go">Save weight</button></div><div class="err" id="dw-err" role="alert" hidden></div></form>' : '')
+    + (isStaff() ? '<form class="card" id="dw-form" style="padding:18px;gap:10px;animation:none" novalidate><span class="eyebrow">Enter a weight by hand</span><span class="small muted">For a weight the client sent in the group. It doesn’t add stars or change the streak.</span><div class="row" style="align-items:flex-end"><div class="field"><label class="lbl" for="dw-date">Day</label><input class="input" id="dw-date" type="date" value="' + TODAY + '" min="' + addDays(TODAY, -14) + '" max="' + TODAY + '"></div><div class="field"><label class="lbl" for="dw-kg">Weight (kg)</label><input class="input num" id="dw-kg" type="number" step="0.1" min="30" max="250" inputmode="decimal" placeholder="e.g. 73.6"></div><button class="btn" type="submit" id="dw-go">Save weight</button></div><div class="err" id="dw-err" role="alert" hidden></div></form>' + swStaffHtml(S.days[c.id]) : '')
     + '<div class="card" style="padding:18px;gap:12px;animation:none"><div class="card-h"><div><span class="eyebrow">Weight trend</span></div><span class="small muted">Started at ' + num(c.start_kg).toFixed(1) + ' kg</span></div><div id="dr-chart"></div></div>'
     + '<div class="card" style="padding:18px;gap:12px;animation:none"><span class="eyebrow">Today so far</span>'
     + [['Water', (d.water || 0) + ' / 10 glasses', (d.water || 0) / 10], ['Meals', meals.length + ' logged · ' + kcal.toLocaleString('en-IN') + ' of ' + c.kcal_target + ' kcal', Math.min(meals.length / 3, 1)], ['Movement', exMin + ' / 30 min', Math.min(exMin / 30, 1)]].map((r) => '<div style="display:flex;flex-direction:column;gap:6px"><div style="display:flex;justify-content:space-between" class="small"><strong>' + r[0] + '</strong><span class="muted num">' + r[1] + '</span></div><div class="track"><div class="fill' + (r[2] >= 1 ? ' done' : '') + '" style="width:' + (r[2] * 100).toFixed(0) + '%"></div></div></div>').join('')
+    + (stepsLine(d) ? '<div class="small" style="display:flex;justify-content:space-between;gap:12px"><strong>Steps and workout</strong><span class="muted" style="text-align:right">' + stepsLine(d) + '</span></div>' : '')
     + (meals.length ? '<div class="small muted">' + meals.map((m) => esc(m.n)).join(' · ') + '</div>' : '')
     + ((d.photos || []).length ? '<div class="photos big">' + d.photos.map((ph) => photoFig(ph, c.name + ' · ' + ph.t, ph.t)).join('') + '</div>' : '') + '</div>'
     + '<div class="card" style="padding:18px;gap:4px;animation:none"><span class="eyebrow">Last 7 days</span><div id="dr-log"><span class="small muted">Loading…</span></div></div>'
@@ -1666,10 +1678,7 @@ async function renderDrawer() {
   body.innerHTML = h; body.scrollTop = keep;
   renderChart(c.goal_kg ? num(c.goal_kg) : null, ws, $('#dr-chart'), num(c.start_kg));
   loadWeekPhotos(c);
-  if (isStaff()) {
-    body.insertAdjacentHTML('beforeend', swStaffHtml());
-    $('#dsw-form').addEventListener('submit', (e) => { e.preventDefault(); saveSteps(c.id, $('#dsw-date').value, $('#dsw-steps').value, $('#dsw-workout').value, $('#dsw-err'), refreshStaff); });
-  }
+  wireStaffSteps(c);
   const wf = $('#dw-form');
   if (wf) wf.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1733,7 +1742,7 @@ function liquidsCard(c) {
 }
 async function loadWeekPhotos(c) {
   const box = $('#dr-week'); if (!box) return;
-  const r = await S.sb.from('day_logs').select('d,water,meals,exercise,photos').eq('client_id', c.id).gte('d', addDays(TODAY, -6)).lte('d', TODAY).order('d', { ascending: false });
+  const r = await S.sb.from('day_logs').select('d,water,meals,exercise,photos,steps,workout_note').eq('client_id', c.id).gte('d', addDays(TODAY, -6)).lte('d', TODAY).order('d', { ascending: false });
   if (S.drawer !== c.id || !$('#dr-week')) return;
   const lg = $('#dr-log');
   if (lg) {
@@ -1741,7 +1750,7 @@ async function loadWeekPhotos(c) {
     let h = '<div class="wk7 wk7-h"><span>Day</span><span>Kg</span><span>Water</span><span>Meals</span><span>Kcal</span><span>Min</span></div>';
     for (let i = 0; i < 7; i++) {
       const dd = addDays(TODAY, -i), x = by[dd] || {}, m = x.meals || [], mins = (x.exercise || []).reduce((a, e) => a + (+e.min || 0), 0), k = m.reduce((a, e) => a + (+e.k || 0), 0);
-      h += '<div class="wk7"><strong>' + (i === 0 ? 'Today' : DOW[parse(dd).getDay()] + ' ' + parse(dd).getDate()) + '</strong><span class="num">' + cell(kg[dd] != null ? kg[dd].toFixed(1) : '') + '</span><span class="num">' + cell(x.water ? x.water + '/10' : '') + '</span><span class="num">' + cell(m.length || '') + '</span><span class="num">' + cell(k ? k.toLocaleString('en-IN') : '') + '</span><span class="num">' + cell(mins || '') + '</span></div>';
+      h += '<div class="wk7"><strong>' + (i === 0 ? 'Today' : DOW[parse(dd).getDay()] + ' ' + parse(dd).getDate()) + '</strong><span class="num">' + cell(kg[dd] != null ? kg[dd].toFixed(1) : '') + '</span><span class="num">' + cell(x.water ? x.water + '/10' : '') + '</span><span class="num">' + cell(m.length || '') + '</span><span class="num">' + cell(k ? k.toLocaleString('en-IN') : '') + '</span><span class="num">' + cell(mins || '') + '</span>' + (stepsLine(x) ? '<span class="muted" style="grid-column:1/-1;text-align:left;font-size:12px">' + stepsLine(x) + '</span>' : '') + '</div>';
     }
     lg.innerHTML = r.error ? '<span class="small muted">Couldn’t load the week.</span>' : h;
   }
@@ -1833,10 +1842,10 @@ function dietStatus(c) {
 }
 function fillDiet(dt) { const m = dietMeals(dt); [0, 1, 2, 3, 4].forEach((i) => { $('#dc-m' + i).value = untag(m[i]); $('#dc-veg-' + i).value = tagOf(m[i]); }); $('#dc-notes').value = dt.notes || ''; $('#dc-am').value = dt.morning || ''; $('#dc-pm').value = dt.night || ''; }
 // the links the client sees (set in config.js), with copy buttons for the team
-const LINK_LABELS = [['website', 'Website'], ['shop', 'Shop Our Teas'], ['amazon', 'Amazon listing'], ['amazon2', 'Staying Clean funnel on Amazon'], ['amazon2help', 'Staying Clean product questions'], ['chamomile', 'Staying Calm Chamomile on Amazon'], ['chamomilehelp', 'Chamomile product questions'], ['instagram', 'Instagram'], ['facebook', 'Facebook'], ['youtube', 'YouTube']];
+const linkLabels = () => [['shop', LBL.en.shop], ['website', LBL.en.web]].concat(...TEAS.map((t) => [[t[1], LBL.en.onAmazon(t[0])]].concat(t[2] ? [[t[2], LBL.en.askAbout(t[0])]] : [])), SOCIALS);
 function renderAppLinks() {
   const K = CFG.links || {};
-  $('#app-links-list').innerHTML = LINK_LABELS.map(([k, l]) => K[k]
+  $('#app-links-list').innerHTML = linkLabels().map(([k, l]) => K[k]
     ? '<div class="list-row"><span style="flex:1;min-width:0"><strong>' + l + '</strong><br><a href="' + esc(K[k]) + '" target="_blank" rel="noopener" class="small" style="word-break:break-all">' + esc(K[k]) + '</a></span><button class="ghost" type="button" data-copy-link="' + esc(K[k]) + '">Copy</button></div>'
     : '<div class="list-row"><span style="flex:1"><strong>' + l + '</strong> <span class="small muted">not added yet</span></span></div>').join('');
 }
@@ -2158,7 +2167,7 @@ let rz = null;
 window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (S.role === 'client' && S.me && !$('#app').hidden) renderChart(S.me.goal_kg ? num(S.me.goal_kg) : null, S.weights, $('#chart-box'), num(S.me.start_kg)); }, 150); });
 function refreshVisible() {
   if (!S.session || $('#app').hidden) return;
-  if (syncToday()) { S.day = null; }
+  if (syncToday()) { S.day = null; clearSteps(); }
   if (S.role === 'client') refreshClient(); else if (!S.drawer && !(document.activeElement && document.activeElement.closest('#add-form, #grp-form, #dc-form, #bc-form'))) refreshStaff();
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshVisible(); });
@@ -2181,29 +2190,59 @@ Object.entries(CARD_ICONS).forEach(([hid, [ic, col]]) => {
 syncSound(); syncOnline();
 boot().catch((e) => { $('#loading-text').textContent = friendly(e); show('gate-loading'); });
 // steps and a typed workout: the client types today's; the team can type them for any day in the last 14
+// a box the person has typed in is left alone until it is saved, even if the screen refreshes underneath
 function showSteps(d) {
-  const sw = $('#sw-steps'), sk = $('#sw-workout');
-  if (sw && document.activeElement !== sw) sw.value = d && d.steps != null ? d.steps : '';
-  if (sk && document.activeElement !== sk) sk.value = (d && d.workout_note) || '';
+  [['#sw-steps', d && d.steps != null ? d.steps : ''], ['#sw-workout', (d && d.workout_note) || '']].forEach(([q, v]) => { const el = $(q); if (el && !el.dataset.dirty && document.activeElement !== el) el.value = v; });
 }
-async function saveSteps(cid, day, stepsRaw, workoutRaw, errEl, after) {
+function clearSteps() { ['#sw-steps', '#sw-workout'].forEach((q) => { const el = $(q); el.value = ''; delete el.dataset.dirty; }); }
+function stepsLine(d) { return [d && d.steps != null ? (+d.steps).toLocaleString('en-IN') + ' steps' : '', esc((d && d.workout_note) || '')].filter(Boolean).join(' · '); }
+let stepsBusy = false;
+// `was` is the day as it was shown in the boxes. Only what changed is sent, so a box left blank never wipes what is already saved.
+async function saveSteps(cid, day, stepsRaw, workoutRaw, errEl, after, was) {
   const fail = (m) => { errEl.textContent = m; errEl.hidden = false; };
-  const steps = String(stepsRaw || '').trim() === '' ? null : parseInt(stepsRaw, 10);
-  if (steps !== null && !(steps >= 0 && steps <= 200000)) return fail('Enter the steps as a number, like 6500.');
+  const raw = String(stepsRaw == null ? '' : stepsRaw).trim(), steps = raw === '' ? null : Number(raw), note = String(workoutRaw || '').trim() || null;
+  if (steps !== null && !(Number.isInteger(steps) && steps >= 0 && steps <= 200000)) return fail('Enter the steps as a whole number, like 6500.');
+  const hadSteps = was && was.steps != null ? +was.steps : null, hadNote = String((was && was.workout_note) || '').trim() || null;
   errEl.hidden = true;
-  const a = await S.sb.rpc('set_steps', { p_client: cid, p_d: day, p_steps: steps });
-  if (a.error) return fail(friendly(a.error));
-  const b = await S.sb.rpc('set_workout', { p_client: cid, p_d: day, p_text: String(workoutRaw || '').trim() || null });
-  if (b.error) return fail(friendly(b.error));
-  toast('Saved'); await after();
+  if (steps === hadSteps && note === hadNote) { toast('Nothing new to save'); return; }
+  if (stepsBusy) return; stepsBusy = true;
+  try {
+    if (steps !== hadSteps) { const a = await S.sb.rpc('set_steps', { p_client: cid, p_d: day, p_steps: steps }); if (a.error) return fail(friendly(a.error)); }
+    if (note !== hadNote) { const b = await S.sb.rpc('set_workout', { p_client: cid, p_d: day, p_text: note }); if (b.error) return fail(friendly(b.error)); }
+    toast('Saved'); await after();
+  } finally { stepsBusy = false; }
 }
-$('#sw-form').addEventListener('submit', (e) => { e.preventDefault(); if (S.me) saveSteps(S.me.id, TODAY, $('#sw-steps').value, $('#sw-workout').value, $('#sw-err'), refreshClient); });
-function swStaffHtml() {
-  return '<form class="card" id="dsw-form" style="padding:18px;gap:10px;animation:none" novalidate><span class="eyebrow">Steps and workout</span><span class="small muted">Optional. The client can type these too.</span>'
+$('#sw-form').addEventListener('input', (e) => { e.target.dataset.dirty = '1'; });
+$('#sw-form').addEventListener('submit', (e) => {
+  e.preventDefault(); if (!S.me) return;
+  saveSteps(S.me.id, TODAY, $('#sw-steps').value, $('#sw-workout').value, $('#sw-err'), () => { delete $('#sw-steps').dataset.dirty; delete $('#sw-workout').dataset.dirty; return refreshClient(); }, S.day);
+});
+// the team's box in a client's profile: it opens on today with what is saved, and picking another day loads that day
+function swStaffHtml(d) {
+  return '<form class="card" id="dsw-form" style="padding:18px;gap:10px;animation:none" novalidate><span class="eyebrow">Steps and workout</span><span class="small muted">Optional, and the client can type these too. The boxes show what is saved for the day you pick.</span>'
     + '<div class="row" style="align-items:flex-end"><div class="field"><label class="lbl" for="dsw-date">Day</label><input class="input" id="dsw-date" type="date" value="' + TODAY + '" min="' + addDays(TODAY, -14) + '" max="' + TODAY + '"></div>'
-    + '<div class="field" style="width:150px"><label class="lbl" for="dsw-steps">Steps</label><input class="input num" id="dsw-steps" type="number" min="0" max="200000" inputmode="numeric" placeholder="e.g. 6500"></div>'
-    + '<div class="field" style="flex:1;min-width:200px"><label class="lbl" for="dsw-workout">Workout</label><input class="input" id="dsw-workout" type="text" maxlength="200" placeholder="e.g. 30 min yoga"></div></div>'
+    + '<div class="field" style="width:150px"><label class="lbl" for="dsw-steps">Steps</label><input class="input num" id="dsw-steps" type="number" min="0" max="200000" inputmode="numeric" placeholder="e.g. 6500" value="' + (d && d.steps != null ? esc(d.steps) : '') + '"></div>'
+    + '<div class="field" style="flex:1;min-width:200px"><label class="lbl" for="dsw-workout">Workout</label><input class="input" id="dsw-workout" type="text" maxlength="200" placeholder="e.g. 30 min yoga" value="' + esc((d && d.workout_note) || '') + '"></div></div>'
     + '<div class="err" id="dsw-err" role="alert" hidden></div><div class="row"><button class="ghost" type="submit" id="dsw-go">Save steps and workout</button></div></form>';
+}
+function wireStaffSteps(c) {
+  const f = $('#dsw-form'); if (!f) return;
+  let was = S.days[c.id] || null;   // the chosen day as it is shown in the boxes
+  $('#dsw-date').addEventListener('change', async () => {
+    const day = $('#dsw-date').value, go = $('#dsw-go'), er = $('#dsw-err');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+    go.disabled = true; er.hidden = true;
+    const r = await S.sb.from('day_logs').select('steps,workout_note').eq('client_id', c.id).eq('d', day).maybeSingle();
+    if (!f.isConnected || $('#dsw-date').value !== day) return;   // the profile was closed, or another day was picked meanwhile
+    if (r.error) { er.textContent = 'Couldn’t load that day. Pick the day again.'; er.hidden = false; return; }
+    was = r.data || null; $('#dsw-steps').value = was && was.steps != null ? was.steps : ''; $('#dsw-workout').value = (was && was.workout_note) || ''; go.disabled = false;
+  });
+  f.addEventListener('submit', (e) => {
+    e.preventDefault(); if ($('#dsw-go').disabled) return;
+    const day = $('#dsw-date').value, er = $('#dsw-err');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) { er.textContent = 'Pick the day these are for.'; er.hidden = false; return; }
+    saveSteps(c.id, day, $('#dsw-steps').value, $('#dsw-workout').value, er, refreshStaff, was);
+  });
 }
 
 // recipes: kept by the team only (table `recipes`, staff-only RLS)
