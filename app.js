@@ -8,7 +8,7 @@ if (!document.getElementById('ctabs')) { let again = false; try { again = !sessi
 const CFG = window.STAYINGFIT_CONFIG || {};
 const COACH = CFG.coachName || 'your coach';
 const $ = (s) => document.querySelector(s);
-const APP_VER = '29';
+const APP_VER = '30';
 /* when the app itself breaks on someone's phone, leave a short note for whoever looks after it */
 let errSent = 0; const errSeen = {};
 function reportError(msg, src) {
@@ -235,7 +235,7 @@ function freshState() {
     role: null, profile: null, pickRole: null, lastPw: '',
     me: null, weights: [], day: null, plan: null, board: [], photoUrls: {}, tests: [], reportUrls: {},
     threads: [], msgs: {}, openThread: null, dmId: null, kThread: null, pcs: [], zoom: null, pushOn: false, pushErr: '',
-    clients: [], profiles: {}, allWeights: {}, days: {}, diets: {}, liq: {}, ticks: {}, allTests: {}, ibox: 'mine', kOpen: false, dietFor: null,
+    clients: [], profiles: {}, allWeights: {}, days: {}, diets: {}, allTests: {}, ibox: 'mine', kOpen: false, dietFor: null,
     exType: 'Walk', q: '', pick: null, seen: {}, diet: null, dietNext: null, asstId: null, lb: 'loss', tier: 'All', cq: '', sortK: 'name', sortDir: 1, sel: null, drawer: null, drawerMode: null,
     counted: {}, lvlSeen: null, chain: Promise.resolve(), lastGlass: -1, tab: null, cred: null, ctab: 'home', seenLoaded: false, notes: {}, noteDraft: null, usage: null, tkOpen: {}, ciAll: false
   };
@@ -312,7 +312,7 @@ async function boot() {
   });
   const { data } = await S.sb.auth.getSession();
   S.session = data.session;
-  if (S.session) await route(); else showLogin();
+  if (S.session) await route(); else { trForget(); showLogin(); }   // nobody is signed in: no diet text stays on the device
 }
 function signedOut() {
   if (S.rt && S.sb) { try { S.sb.removeChannel(S.rt); } catch (e) {} }
@@ -1008,9 +1008,10 @@ const trShape = (o) => JSON.stringify([o.morning || '', o.night || '', o.notes |
 async function translateDiet(id, en, was) {
   const run = trRun[id] = (trRun[id] || 0) + 1, mine = () => trRun[id] === run && isStaff();
   const wasEn = was ? dietIn(was, 'en') : null, same = (a, b) => a.trim() === b.trim(), parts = dietParts(en).filter((p) => p[1].trim());
-  // what the diet holds now: saving it dropped the old translations if its English changed
-  const now = await S.sb.from('diets').select('i18n').eq('id', id).maybeSingle().then((x) => (x.data && x.data.i18n) || {}, () => ({}));
-  if (!mine()) return;
+  // the diet as it stands in the database: null when it has been deleted, undefined when it could not be read
+  const read = () => S.sb.from('diets').select('meals,notes,morning,night,i18n').eq('id', id).maybeSingle().then((x) => (x.error ? undefined : x.data), () => undefined);
+  const base = await read();   // as this save left it
+  if (!mine() || base === null) return;
   let open = 0, wrote = 0;
   for (const lang of TR_LANGS) {
     const old = (was && was.i18n && was.i18n[lang]) || {};
@@ -1019,7 +1020,11 @@ async function translateDiet(id, en, was) {
     if (!mine()) return;
     const t = { morning: '', night: '', notes: '', meals: ['', '', '', '', ''] };
     parts.forEach(([k, text, tag], i) => { const v = kept[i] || trText(text, lang); if (!v) open++; if (typeof k === 'number') t.meals[k] = withTag(tag, v); else t[k] = v; });
-    if (trShape(t) === trShape(now[lang] || {})) continue;   // already saved exactly like this
+    // Looked at again just before each write. Deleted, or saved with other words from another device while this was translating:
+    // these translations belong to text that is no longer there, and that other save writes its own.
+    const row = await read();
+    if (!mine() || row === null || (row && base && trShape(row) !== trShape(base))) return;
+    if (trShape(t) === trShape(((row && row.i18n) || {})[lang] || {})) continue;   // already saved exactly like this
     const r = await S.sb.rpc('save_diet_translation', { p_id: id, p_lang: lang, p_morning: t.morning || null, p_meals: t.meals, p_night: t.night || null, p_notes: t.notes || null }).then((x) => x, () => ({ error: true }));
     if (!mine()) return;
     if (r.error) open++; else wrote++;
@@ -1977,6 +1982,9 @@ $('#dc-form').addEventListener('submit', async (e) => {
   const texts = [0, 1, 2, 3, 4].map((i) => $('#dc-m' + i).value.trim()), meals = texts.map((x, i) => withTag($('#dc-veg-' + i).value, x)), start = $('#dc-start').value, cid = S.sel, c = S.clients.find((x) => x.id === cid);
   const en = { morning: $('#dc-am').value.trim(), meals, night: $('#dc-pm').value.trim(), notes: $('#dc-notes').value.trim() };
   if (!texts.some(Boolean)) return fail('Write at least one meal.');
+  // a meal is stored with its Veg / Non-veg label in front, 400 characters in all: said here, so nothing is cut off silently
+  const long = meals.findIndex((m) => m.length > 400), over = long > -1 ? meals[long].length - 400 : 0;
+  if (over) return fail(MEALS[long] + ' is too long by ' + over + (over === 1 ? ' character' : ' characters') + (tagOf(meals[long]) ? ' (its ' + tagOf(meals[long]) + ' label counts too)' : '') + '. Shorten it, then try again.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return fail('Pick the day this diet starts.');
   err.hidden = true; const b = $('#dc-go'), editing = !!S.dietEdit; b.disabled = true; b.innerHTML = '<span class="spin"></span> ' + (editing ? 'Saving…' : 'Sending…');
   // the diet this save replaces, when there is one: its translations carry over where the English stays the same
