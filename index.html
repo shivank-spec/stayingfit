@@ -17,8 +17,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="fonts/pjs.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="app.css?v=14">
-<link rel="stylesheet" href="theme.css?v=3">
+<link rel="stylesheet" href="app.css?v=15">
+<link rel="stylesheet" href="theme.css?v=4">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><clipPath id="gclip"><path d="M6 4 H54 L48 84 H12 Z"></path></clipPath></defs></svg>
@@ -247,12 +247,6 @@
       </section>
     </div>
 
-    <section class="card s5" data-scr="diet" aria-labelledby="lq-h" hidden>
-      <div class="card-h"><div><span class="eyebrow">Daily liquids</span><h2 id="lq-h">Daily liquids</h2></div><span class="tag gold">+2 stars</span></div>
-      <div class="lq-list" id="lq-list"></div>
-      <span class="small muted" id="lq-tip"></span>
-    </section>
-
     <section class="card s7" data-scr="home diet" aria-labelledby="pl-h">
       <div class="card-h"><div><span class="eyebrow" id="pl-eyebrow">Your diet</span><h2 id="pl-h">From Pushpanjali</h2></div></div>
       <div id="plan-today"></div>
@@ -474,17 +468,18 @@
           </form>
         </details>
         <details class="card" id="tr-box" style="margin-top:16px">
-          <summary><strong>Translate this diet</strong> <span class="small muted">Write it in English, then translate it to Hindi, Bengali or Tamil. Clients who pick a language see it. Empty fields show English.</span></summary>
+          <summary><strong>Translate this diet</strong> <span class="small muted">Every diet is translated into Hindi, Bengali and Tamil by itself when you send it. Press Translate under a diet to read a translation here or correct it. A box left empty is translated for the client automatically.</span></summary>
           <form id="tr-form" novalidate style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
+            <div class="small" id="tr-for" style="font-weight:600"></div>
             <div class="field" style="max-width:220px"><label class="lbl" for="tr-lang">Language</label><select class="select" id="tr-lang"><option value="hi">हिन्दी (Hindi)</option><option value="bn">বাংলা (Bengali)</option><option value="ta">தமிழ் (Tamil)</option></select></div>
-            <div class="field"><label class="lbl" for="tr-am">Morning message</label><textarea class="ta" id="tr-am" maxlength="400" rows="2"></textarea></div>
-            <div class="field"><label class="lbl" for="tr-m0">Breakfast</label><textarea class="ta" id="tr-m0" maxlength="400" rows="3"></textarea></div>
-            <div class="field"><label class="lbl" for="tr-m1">Mid meal</label><textarea class="ta" id="tr-m1" maxlength="400" rows="3"></textarea></div>
-            <div class="field"><label class="lbl" for="tr-m2">Lunch</label><textarea class="ta" id="tr-m2" maxlength="400" rows="3"></textarea></div>
-            <div class="field"><label class="lbl" for="tr-m3">Snack</label><textarea class="ta" id="tr-m3" maxlength="400" rows="3"></textarea></div>
-            <div class="field"><label class="lbl" for="tr-m4">Dinner</label><textarea class="ta" id="tr-m4" maxlength="400" rows="3"></textarea></div>
-            <div class="field"><label class="lbl" for="tr-pm">Night message</label><textarea class="ta" id="tr-pm" maxlength="400" rows="2"></textarea></div>
-            <div class="field"><label class="lbl" for="tr-notes">Note for the client</label><textarea class="ta" id="tr-notes" maxlength="600" rows="2"></textarea></div>
+            <div class="field"><label class="lbl" for="tr-am">Morning message</label><textarea class="ta" id="tr-am" maxlength="2000" rows="2"></textarea></div>
+            <div class="field"><label class="lbl" for="tr-m0">Breakfast</label><textarea class="ta" id="tr-m0" maxlength="2000" rows="3"></textarea></div>
+            <div class="field"><label class="lbl" for="tr-m1">Mid meal</label><textarea class="ta" id="tr-m1" maxlength="2000" rows="3"></textarea></div>
+            <div class="field"><label class="lbl" for="tr-m2">Lunch</label><textarea class="ta" id="tr-m2" maxlength="2000" rows="3"></textarea></div>
+            <div class="field"><label class="lbl" for="tr-m3">Snack</label><textarea class="ta" id="tr-m3" maxlength="2000" rows="3"></textarea></div>
+            <div class="field"><label class="lbl" for="tr-m4">Dinner</label><textarea class="ta" id="tr-m4" maxlength="2000" rows="3"></textarea></div>
+            <div class="field"><label class="lbl" for="tr-pm">Night message</label><textarea class="ta" id="tr-pm" maxlength="2000" rows="2"></textarea></div>
+            <div class="field"><label class="lbl" for="tr-notes">Note for the client</label><textarea class="ta" id="tr-notes" maxlength="3000" rows="2"></textarea></div>
             <div class="err" id="tr-err" role="alert" hidden></div>
             <div class="row"><button class="btn" type="submit" id="tr-go">Save translation</button></div>
           <div class="row"><button class="ghost" type="button" id="tr-auto">Translate from English</button></div>
@@ -558,8 +553,8 @@
 </nav>
 <div id="fx"></div>
 
-<script src="config.js?v=28"></script>
+<script src="config.js?v=29"></script>
 <script src="supabase-2.117.2.js"></script>
-<script src="app.js?v=28"></script>
+<script src="app.js?v=29"></script>
 </body>
 </html>

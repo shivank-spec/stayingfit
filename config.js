@@ -15,6 +15,7 @@ window.STAYINGFIT_CONFIG = {
     shop: 'https://www.stayingfit.in/shop/',            // "Shop Our Teas" (where the team's share link opens)
     website: 'https://www.stayingfit.in/',              // Website (where the team's share link opens)
     amazon: 'https://amzn.in/d/018tA51K',               // Amazon: Staying Slim Cinnamon
+    amazonhelp: 'https://amzn.in/d/0f2YLkOb',           // Amazon: ask about Staying Slim Cinnamon
     amazon2: 'https://amzn.in/d/0fsHOI0q',              // Amazon: Staying Clean Fennel
     amazon2help: 'https://amzn.in/d/0aOoAtbg',          // Amazon: ask about Staying Clean Fennel
     chamomile: 'https://amzn.in/d/0gjXZHxO',            // Amazon: Staying Calm Chamomile

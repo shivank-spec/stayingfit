@@ -8,7 +8,7 @@ if (!document.getElementById('ctabs')) { let again = false; try { again = !sessi
 const CFG = window.STAYINGFIT_CONFIG || {};
 const COACH = CFG.coachName || 'your coach';
 const $ = (s) => document.querySelector(s);
-const APP_VER = '28';
+const APP_VER = '29';
 /* when the app itself breaks on someone's phone, leave a short note for whoever looks after it */
 let errSent = 0; const errSeen = {};
 function reportError(msg, src) {
@@ -236,7 +236,7 @@ function freshState() {
     me: null, weights: [], day: null, plan: null, board: [], photoUrls: {}, tests: [], reportUrls: {},
     threads: [], msgs: {}, openThread: null, dmId: null, kThread: null, pcs: [], zoom: null, pushOn: false, pushErr: '',
     clients: [], profiles: {}, allWeights: {}, days: {}, diets: {}, liq: {}, ticks: {}, allTests: {}, ibox: 'mine', kOpen: false, dietFor: null,
-    exType: 'Walk', q: '', pick: null, seen: {}, diet: null, dietNext: null, liquids: [], ticked: new Set(), asstId: null, lb: 'loss', tier: 'All', cq: '', sortK: 'name', sortDir: 1, sel: null, drawer: null, drawerMode: null,
+    exType: 'Walk', q: '', pick: null, seen: {}, diet: null, dietNext: null, asstId: null, lb: 'loss', tier: 'All', cq: '', sortK: 'name', sortDir: 1, sel: null, drawer: null, drawerMode: null,
     counted: {}, lvlSeen: null, chain: Promise.resolve(), lastGlass: -1, tab: null, cred: null, ctab: 'home', seenLoaded: false, notes: {}, noteDraft: null, usage: null, tkOpen: {}, ciAll: false
   };
 }
@@ -319,7 +319,7 @@ function signedOut() {
   S.rt = null; closeDrawer(); closeModal(); closeZoom(); forgetPush(); navReset();
   Object.assign(S, freshState()); S.session = null;
   document.body.classList.remove('readonly'); delete document.body.dataset.ctab; delete document.body.dataset.stab; setBadge(0);
-  ['#li-pw', '#np-user', '#np-old', '#np-new', '#np-new2'].forEach((s) => { $(s).value = ''; }); clearSteps();
+  ['#li-pw', '#np-user', '#np-old', '#np-new', '#np-new2'].forEach((s) => { $(s).value = ''; }); clearSteps(); trForget(); trTried = '';
   $('#view-client').hidden = true; $('#view-staff').hidden = true;
   showLogin();
 }
@@ -510,20 +510,17 @@ async function loadClient() {
   const { data: c, error } = await S.sb.from('clients').select('*').eq('user_id', S.session.user.id).maybeSingle();
   if (error) throw error;
   S.me = c; if (!c || !c.consent_at) return;
-  const [w, d, p, b, t, lq, tk] = await Promise.all([
+  const [w, d, p, b, t] = await Promise.all([
     S.sb.from('weights').select('d,kg').eq('client_id', c.id).order('d'),
     S.sb.from('day_logs').select('*').eq('client_id', c.id).eq('d', TODAY).maybeSingle(),
     S.sb.from('diets').select('id,start_date,meals,notes,morning,night,created_at,i18n').eq('client_id', c.id).order('start_date', { ascending: false }).limit(8),
     S.sb.rpc('leaderboard_mine'),
-    S.sb.from('blood_tests').select('*').eq('client_id', c.id).order('d'),
-    S.sb.from('liquids').select('id,name,when_text,sort').eq('client_id', c.id).eq('active', true).order('sort'),
-    S.sb.from('liquid_ticks').select('liquid_id').eq('client_id', c.id).eq('d', TODAY)
+    S.sb.from('blood_tests').select('*').eq('client_id', c.id).order('d')
   ]);
-  [w, d, p, b, t, lq, tk].forEach(fixErr);
+  [w, d, p, b, t].forEach(fixErr);
   S.weights = (w.data || []).map((x) => ({ d: x.d, v: num(x.kg) }));
   S.day = d.data || emptyDay();
   { const ds = dietsOf(p.data); S.diet = ds.cur; S.dietNext = ds.next; }
-  S.liquids = lq.data || []; S.ticked = new Set((tk.data || []).map((x) => x.liquid_id));
   S.lbMine = b.data || null; S.board = [];
   S.tests = t.data || [];
   { const dz = await S.sb.from('detox_menus').select('body,file_path,file_name').eq('client_id', c.id).maybeSingle(); S.detoxMine = dz.data || null; S.detoxUrl = null; }
@@ -683,27 +680,14 @@ function renderClient() {
   $('#ex-list').innerHTML = ex.map((e) => '<div class="list-row"><span style="flex:1">' + esc(e.type) + ' · ' + (+e.min) + ' min</span><span class="mono small muted">' + esc(e.t) + '</span></div>').join('') || '<div class="small muted">No workouts yet today. A 30-minute walk completes the challenge.</div>';
 
   // diet (a fresh one every 4 days) + tomorrow
-  const diet = S.diet, nx = S.dietNext, shown = diet || nx, d1 = shown ? dietDay1(shown) : '', dn = diet ? diffDays(d1, TODAY) + 1 : 0;
-  const nxTxt = diet && nx ? 'Your next diet starts ' + startsTxt(nx) + '.<span class="home-only"> Open Diet to read it.</span>' : '';
-  $('#pl-eyebrow').textContent = !shown ? 'Your diet' : !diet ? 'Your diet · starts ' + startsTxt(nx) : dn <= 4 ? 'Your diet · day ' + dn + ' of 4' : 'Your diet · new one due';
-  $('#pl-h').textContent = 'From ' + COACH;
-  const lg = curLang();
-  $('#plan-today').innerHTML = (shown ? dietHtml(shown, 96, lg)
-    + '<div class="diet-foot"><span class="diet-dots" aria-hidden="true">' + [1, 2, 3, 4].map((k) => '<i class="' + (k < dn ? 'past' : k === dn ? 'now' : '') + '"></i>').join('') + '</span><span class="small">'
-    + (!diet ? 'Day 1 is ' + fmtDay(d1) + '. Follow it until ' + fmtDay(addDays(d1, 3)) + '.'
-      : dn < 4 ? 'Follow this until ' + fmtDay(addDays(d1, 3)) + '. ' + (nxTxt || 'New diet from ' + fmtDay(addDays(d1, 4)) + '.')
-      : dn === 4 ? 'Last day of this diet. ' + (nxTxt || esc(COACH) + ' will send your next one.')
-      : nxTxt ? nxTxt + ' Keep following this one until then.' : esc(COACH) + ' will send your next diet soon. Keep following this one until then.') + '</span></div>'
-    + (diet && nx ? '<div class="diet-next"><span class="eyebrow">Next diet · starts ' + esc(startsTxt(nx)) + '</span>' + dietHtml(nx, 96, lg) + '</div>' : '')
-    : '<div class="empty">' + esc(COACH) + ' hasn’t added your diet yet. It shows up here as soon as she does.</div>')
-    + (shown ? '<div class="row" style="margin-top:12px;align-items:center"><select class="select lang-pick" aria-label="' + LBL[lg].lang + '">' + langOpts(lg) + '</select></div>' : '') + detoxBlock();
+  const diet = S.diet, nx = S.dietNext;
+  renderClientDiet();
   renderClientLinks();
   const items = [];
   if (nx && dietDay1(nx) === addDays(TODAY, 1)) items.push(diet ? 'A new diet starts tomorrow' : 'Your diet starts tomorrow');
   items.push('Weigh in to reach a ' + (logged ? streak + 1 : streak ? streak + 1 : 1) + '-day streak');
   const u = detoxUntil(c) - 1; if (u >= 0 && u <= 3) items.push(u === 0 ? 'Detox day tomorrow' : 'Detox in ' + (u + 1) + ' days');
   $('#tomorrow').innerHTML = '<div class="tmr"><span class="eyebrow">Coming up tomorrow</span><ul>' + items.map((i) => '<li>' + esc(i) + '</li>').join('') + '</ul></div>';
-  renderLiquids();
 
   // challenges
   const ch = [['water', 'Drink 10 glasses', water, 10, 'glasses', 'var(--water)'], ['meals', 'Log 3 meals', Math.min(meals.length, 3), 3, 'meals', 'var(--ember)'], ['move', 'Move for 30 minutes', Math.min(exMin, 30), 30, 'min', 'var(--slate)']];
@@ -724,11 +708,31 @@ function renderClient() {
   renderClientMsgs();
   renderToday();
 }
+/* The client's diet card. It is also drawn on its own when a translation arrives, so nothing else on the screen moves. */
+function renderClientDiet() {
+  const diet = S.diet, nx = S.dietNext, shown = diet || nx, d1 = shown ? dietDay1(shown) : '', dn = diet ? diffDays(d1, TODAY) + 1 : 0;
+  const nxTxt = diet && nx ? 'Your next diet starts ' + startsTxt(nx) + '.<span class="home-only"> Open Diet to read it.</span>' : '';
+  $('#pl-eyebrow').textContent = !shown ? 'Your diet' : !diet ? 'Your diet · starts ' + startsTxt(nx) : dn <= 4 ? 'Your diet · day ' + dn + ' of 4' : 'Your diet · new one due';
+  $('#pl-h').textContent = 'From ' + COACH;
+  const lg = curLang(), note = shown && lg !== 'en' ? liveTranslate([shown, diet ? nx : null], lg) : '';
+  const box = $('#plan-today'), held = !!(document.activeElement && document.activeElement.matches('.lang-pick') && box.contains(document.activeElement));
+  box.innerHTML = (shown ? dietHtml(shown, 96, lg)
+    + '<div class="diet-foot"><span class="diet-dots" aria-hidden="true">' + [1, 2, 3, 4].map((k) => '<i class="' + (k < dn ? 'past' : k === dn ? 'now' : '') + '"></i>').join('') + '</span><span class="small">'
+    + (!diet ? 'Day 1 is ' + fmtDay(d1) + '. Follow it until ' + fmtDay(addDays(d1, 3)) + '.'
+      : dn < 4 ? 'Follow this until ' + fmtDay(addDays(d1, 3)) + '. ' + (nxTxt || 'New diet from ' + fmtDay(addDays(d1, 4)) + '.')
+      : dn === 4 ? 'Last day of this diet. ' + (nxTxt || esc(COACH) + ' will send your next one.')
+      : nxTxt ? nxTxt + ' Keep following this one until then.' : esc(COACH) + ' will send your next diet soon. Keep following this one until then.') + '</span></div>'
+    + (diet && nx ? '<div class="diet-next"><span class="eyebrow">Next diet · starts ' + esc(startsTxt(nx)) + '</span>' + dietHtml(nx, 96, lg) + '</div>' : '')
+    : '<div class="empty">' + esc(COACH) + ' hasn’t added your diet yet. It shows up here as soon as she does.</div>')
+    + (shown ? '<div class="row lang-row"><select class="select lang-pick" aria-label="' + LBL[lg].lang + '">' + langOpts(lg) + '</select>'
+      + (note ? '<span class="small muted lang-note" role="status">' + esc(LBL[lg][note]) + '</span>' : '') + '</div>' : '') + detoxBlock();
+  if (held) { const sel = box.querySelector('.lang-pick'); if (sel) sel.focus(); }   // the picker keeps the keyboard's place
+}
 /* Home: what is done today and what is left. Each row opens the place where that thing is logged. */
 const tileHtml = (ic, col) => '<span class="ictile t-' + col + '" aria-hidden="true"><svg viewBox="0 0 24 24"><path class="ic" style="stroke-width:2" d="' + ICONS[ic] + '"/></svg></span>';
 function todayRows() {
   const c = S.me, d = S.day || emptyDay(), meals = d.meals || [], water = d.water || 0, exMin = (d.exercise || []).reduce((a, e) => a + (+e.min || 0), 0), kcal = meals.reduce((a, m) => a + (+m.k || 0), 0);
-  const logged = c.last_log_date === TODAY, chg = wChange(S.weights), L = S.liquids || [], ln = L.filter((x) => S.ticked.has(x.id)).length;
+  const logged = c.last_log_date === TODAY, chg = wChange(S.weights);
   const rows = [['scale', 'forest', 'Morning weigh-in', logged ? curOf(c, S.weights).toFixed(1) + ' kg' + (chg ? ' · ' + wChangeTxt(chg) : '') : 'Log today’s weight · +1 star', logged ? 1 : 0, 'track', 'wt-h', false]];
   rows.push(['drop', 'water', 'Water', water + ' of 10 glasses', Math.min(water / 10, 1), 'track', 'wa-h', true]);
   rows.push(['plate', 'ember', 'Meals', Math.min(meals.length, 3) + ' of 3 logged' + (kcal ? ' · ' + kcal.toLocaleString('en-IN') + ' kcal' : ''), Math.min(meals.length / 3, 1), 'track', 'cal-h', true]);
@@ -904,75 +908,188 @@ $('#dc-form').addEventListener('change', (e) => {
   if (v) ta.value = ta.value.trim() ? ta.value.trim() + '\n' + v : v;
   p.value = ''; ta.focus();
 });
-// free translation without an API key (the team writes in English; the app fills in Hindi, Bengali and Tamil)
-async function gtx(text, tl) {
-  if (!String(text || '').trim()) return '';
-  const r = await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=' + tl + '&dt=t&q=' + encodeURIComponent(text));
-  if (!r.ok) throw new Error('Translation is not available right now.');
-  return (await r.json())[0].map((x) => x[0]).join('').trim();
+/* ---------- translation ----------
+   The team writes a diet in English. The app turns it into Hindi, Bengali and Tamil with free public translation services.
+   No key and no account is used, so any one of them may refuse at any moment: a line one service does not answer goes to the next.
+   Each line is translated once and remembered on this device, so reading the same diet again needs no network. */
+const TR_LANGS = ['hi', 'bn', 'ta'];
+const TR_SCRIPT = { hi: /[\u0900-\u097F]/, bn: /[\u0980-\u09FF]/, ta: /[\u0B80-\u0BFF]/ };   // Devanagari, Bengali, Tamil
+const TR_STORE = 'sf-tr1', TR_KEEP = 900, TR_WAIT = 8000, TR_REST = 60000;
+const TR_PROBE = 'Drink water';   // travels with every batch: its answer shows whether the service is really translating
+const trMem = new Map();          // "hi|1 bowl dal" → "1 कटोरी दाल", oldest first
+let trSaveT = null, trEpoch = 0;
+try { const a = JSON.parse(lsGet(TR_STORE) || '[]'); if (Array.isArray(a)) a.forEach((x) => { if (Array.isArray(x) && typeof x[0] === 'string' && typeof x[1] === 'string' && x[1]) trMem.set(x[0], x[1]); }); } catch (e) {}
+function trRemember(lang, line, out) {
+  const k = lang + '|' + line; trMem.delete(k); trMem.set(k, out);
+  if (trMem.size > TR_KEEP) [...trMem.keys()].slice(0, 200).forEach((x) => trMem.delete(x));
+  clearTimeout(trSaveT); trSaveT = setTimeout(() => lsSet(TR_STORE, JSON.stringify([...trMem])), 300);
 }
-async function gtxMeal(m, tl) { const body = untag(m); if (!body.trim()) return withTag(tagOf(m), ''); return withTag(tagOf(m), await gtx(body, tl)); }
-async function translateInto(d, lang) {
-  const [morning, night, notes] = await Promise.all([gtx(d.morning, lang), gtx(d.night, lang), gtx(d.notes, lang)]);
-  const meals = await Promise.all(d.meals.map((m) => gtxMeal(m, lang)));
-  return { morning, night, notes, meals };
-}
-async function autoTranslate(id, d) {
-  const failed = [];
-  for (const lang of ['hi', 'bn', 'ta']) {
-    try {
-      const t = await translateInto(d, lang);
-      const r = await S.sb.rpc('save_diet_translation', { p_id: id, p_lang: lang, p_morning: t.morning || null, p_meals: t.meals, p_night: t.night || null, p_notes: t.notes || null });
-      if (r.error) throw new Error(friendly(r.error));
-    } catch (e) { failed.push(lang); }
-  }
-  toast(failed.length ? 'Translation not finished for ' + failed.join(', ') + '. Use Translate to try again.' : 'Diet translated: Hindi, Bengali, Tamil');
-}
-$('#tr-auto').addEventListener('click', async () => {
-  const lang = $('#tr-lang').value, en = [].concat(...Object.values(S.diets || {})).find((x) => x.id === trDietId), b = $('#tr-auto');
-  if (!en) return;
-  b.disabled = true; b.textContent = 'Translating…';
+/* signing out leaves no diet text behind on the device */
+function trForget() { trEpoch++; trMem.clear(); clearTimeout(trSaveT); try { localStorage.removeItem(TR_STORE); } catch (e) {} }
+const trLines = (text) => String(text == null ? '' : text).split(/\r?\n/);
+/* a line with no English letters (a number, a dash, words already in another script) is shown as it is */
+const trPlain = (s) => !/[A-Za-z]/.test(s);
+/* one line in a language: its translation, the line itself when there is nothing to translate, or null while it is not known */
+const trLine = (line, lang) => { const s = line.trim(), k = lang + '|' + s; return trPlain(s) ? line : trMem.has(k) ? trMem.get(k) : null; };
+/* a whole text, for saving: '' unless every line of it is known */
+function trText(text, lang) { const out = []; for (const l of trLines(text)) { const t = trLine(l, lang); if (t == null) return ''; out.push(t); } return out.join('\n'); }
+/* a whole text, for reading: each line in the language where it is known, in English where it is not yet */
+const trShow = (text, lang) => trLines(text).map((l) => { const t = trLine(l, lang); return t == null ? l : t; }).join('\n');
+/* the lines of these texts that still have to be fetched */
+function trMissing(texts, lang) { const need = new Set(); texts.forEach((t) => trLines(t).forEach((l) => { const s = l.trim(); if (!trPlain(s) && !trMem.has(lang + '|' + s)) need.add(s); })); return [...need]; }
+async function trFetch(url, init) {
+  const ac = new AbortController(), timer = setTimeout(() => ac.abort(), TR_WAIT);
   try {
-    const t = await translateInto(dietIn(en, 'en'), lang);
-    $('#tr-am').value = t.morning; $('#tr-pm').value = t.night; $('#tr-notes').value = t.notes;
-    MEALS.forEach((_, i) => { $('#tr-m' + i).value = t.meals[i]; });
-    toast('Filled in. Check it, then save.');
-  } catch (e) { toast('Translation is not available right now.'); }
-  b.disabled = false; b.textContent = 'Translate from English';
-});
-// translations: the team writes the Hindi or Bengali version of a saved diet
+    const r = await fetch(url, Object.assign({ signal: ac.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }, init));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(timer); }
+}
+/* an answer that can be a translation of this line: some text, of a believable length, and no web page in it */
+const trSane = (src, out) => typeof out === 'string' && !!out.trim() && out.length <= Math.max(80, src.length * 6) && (src.indexOf('<') > -1 || !/<\/?[a-z][^>]*>/i.test(out));
+/* from a service that sends no proof it is translating, an answer has to be in the language's own script (short codes like B12 aside) */
+const trTake = (src, out, lang) => (trSane(src, out) && (TR_SCRIPT[lang].test(out) || !/[A-Za-z]{4}/.test(src)) ? out.trim() : null);
+/* one request per line, three at a time. Two refusals and the service is given up on. */
+async function trEach(lines, out, one) {
+  let next = 0, bad = 0;
+  const work = async () => { while (next < lines.length && bad < 2) { const i = next++; try { out[i] = await one(lines[i]); } catch (e) { bad++; } } };
+  await Promise.all([work(), work(), work()]);
+  if (bad) throw new Error('refused');
+}
+/* each service fills `out` (in step with `lines`) with what it could translate, and throws when it refuses */
+const TR_SERVICES = [
+  ['google', async (lines, lang, out) => {   // many lines in one request, answered in the same order
+    for (let i = 0; i < lines.length;) {
+      let n = 0, size = 0; while (i + n < lines.length && n < 40 && (!n || size + lines[i + n].length <= 4000)) { size += lines[i + n].length; n++; }
+      const part = [TR_PROBE].concat(lines.slice(i, i + n));
+      const j = await trFetch('https://clients5.google.com/translate_a/t?client=dict-chrome-ex&sl=en&tl=' + lang, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: part.map((s) => 'q=' + encodeURIComponent(s)).join('&') });
+      const got = Array.isArray(j) && j.length === part.length ? j.map((x) => (Array.isArray(x) ? x[0] : x)) : null;
+      if (!got || typeof got[0] !== 'string' || !TR_SCRIPT[lang].test(got[0])) throw new Error('not translating');
+      for (let k = 0; k < n; k++) if (trSane(lines[i + k], got[k + 1])) out[i + k] = got[k + 1].trim();
+      i += n;
+    }
+  }],
+  ['gtx', (lines, lang, out) => trEach(lines, out, async (s) => {
+    const j = await trFetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=' + lang + '&dt=t&q=' + encodeURIComponent(s));
+    if (!Array.isArray(j) || !Array.isArray(j[0])) throw new Error('shape');
+    return trTake(s, j[0].map((x) => (Array.isArray(x) && typeof x[0] === 'string' ? x[0] : '')).join(''), lang);
+  })],
+  ['mymemory', (lines, lang, out) => trEach(lines, out, async (s) => {
+    if (s.length > 450) return null;   // it takes 500 characters at most
+    const j = await trFetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(s) + '&langpair=en|' + lang), t = j && j.responseData && j.responseData.translatedText;
+    if (!j || +j.responseStatus !== 200 || typeof t !== 'string' || /MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(t)) throw new Error('refused');
+    const ta = document.createElement('textarea'); ta.innerHTML = t;   // it writes ' and " as &#39; and &quot;
+    return trTake(s, ta.value, lang);
+  })]
+];
+const trOff = {};   // a service that has just refused is left alone for a minute
+/* fetches every line of these texts that is not remembered yet. A line no service answers stays unknown. */
+async function trLearn(texts, lang) {
+  const epoch = trEpoch; let need = trMissing(texts, lang);
+  for (const [id, run] of TR_SERVICES) {
+    if (!need.length) break;
+    if ((trOff[id] || 0) > Date.now()) continue;
+    const out = need.map(() => null);
+    try { await run(need, lang, out); } catch (e) { trOff[id] = Date.now() + TR_REST; }
+    if (epoch !== trEpoch) return;
+    out.forEach((t, i) => { if (t != null) trRemember(lang, need[i], t); });
+    need = need.filter((_, i) => out[i] == null);
+  }
+}
+/* a diet as its parts: [where it goes, the English text, the veg tag]. The meals are numbered 0 to 4. */
+const dietParts = (en) => [['morning', String(en.morning || ''), ''], ['night', String(en.night || ''), ''], ['notes', String(en.notes || ''), '']].concat(en.meals.map((m, i) => [i, untag(m), tagOf(m)]));
+const partOf = (o, k) => (typeof k === 'number' ? untag((o.meals || [])[k]) : String(o[k] || ''));
+/* After a diet is saved: its Hindi, Bengali and Tamil versions.
+   `was` is the diet as it stood before the save, when there was one. A part whose English did not change keeps the translation it had,
+   so a translation the team corrected by hand survives; everything else is translated again. A part no service could translate is
+   left empty, and the client's own app translates it when they open the diet. */
+const trRun = {};   // per diet: its newest save. An older run that finishes late writes nothing.
+const trShape = (o) => JSON.stringify([o.morning || '', o.night || '', o.notes || ''].concat([0, 1, 2, 3, 4].map((i) => (o.meals || [])[i] || '')));
+async function translateDiet(id, en, was) {
+  const run = trRun[id] = (trRun[id] || 0) + 1, mine = () => trRun[id] === run && isStaff();
+  const wasEn = was ? dietIn(was, 'en') : null, same = (a, b) => a.trim() === b.trim(), parts = dietParts(en).filter((p) => p[1].trim());
+  // what the diet holds now: saving it dropped the old translations if its English changed
+  const now = await S.sb.from('diets').select('i18n').eq('id', id).maybeSingle().then((x) => (x.data && x.data.i18n) || {}, () => ({}));
+  if (!mine()) return;
+  let open = 0, wrote = 0;
+  for (const lang of TR_LANGS) {
+    const old = (was && was.i18n && was.i18n[lang]) || {};
+    const kept = parts.map((p) => (wasEn && same(p[1], partOf(wasEn, p[0])) ? partOf(old, p[0]).trim() : ''));
+    await trLearn(parts.filter((p, i) => !kept[i]).map((p) => p[1]), lang);
+    if (!mine()) return;
+    const t = { morning: '', night: '', notes: '', meals: ['', '', '', '', ''] };
+    parts.forEach(([k, text, tag], i) => { const v = kept[i] || trText(text, lang); if (!v) open++; if (typeof k === 'number') t.meals[k] = withTag(tag, v); else t[k] = v; });
+    if (trShape(t) === trShape(now[lang] || {})) continue;   // already saved exactly like this
+    const r = await S.sb.rpc('save_diet_translation', { p_id: id, p_lang: lang, p_morning: t.morning || null, p_meals: t.meals, p_night: t.night || null, p_notes: t.notes || null }).then((x) => x, () => ({ error: true }));
+    if (!mine()) return;
+    if (r.error) open++; else wrote++;
+  }
+  if (open) toast('Translation not finished. The client’s app will try again when they open the diet.');
+  else if (wrote) toast('Diet translated: Hindi, Bengali, Tamil');
+}
+/* The client's own device translates whatever the saved translation does not cover.
+   Returns the name of the note to show under the language picker: 'trBusy', 'trFail' or ''. */
+let trJob = null, trTried = '', trTriedAt = 0;
+function liveTranslate(diets, lang) {
+  const texts = [].concat(...diets.filter(Boolean).map((d) => { const en = dietIn(d, 'en'), tr = (d.i18n && d.i18n[lang]) || {}; return dietParts(en).filter((p) => !partOf(tr, p[0]).trim()).map((p) => p[1]); }));
+  const need = trMissing(texts, lang); if (!need.length) return '';
+  if (trJob) return 'trBusy';
+  const sig = lang + '|' + need.join('\n');
+  if (sig === trTried && Date.now() - trTriedAt < TR_REST) return 'trFail';   // just tried, and nothing came of it
+  trTried = sig; trTriedAt = Date.now();
+  trJob = trLearn(texts, lang).then(() => {}, () => {}).then(() => { trJob = null; if (S.role === 'client' && S.me && !$('#app').hidden) renderClientDiet(); });
+  return 'trBusy';
+}
+/* the team's box for reading a saved translation and correcting it by hand */
+const TR_BOX = (k) => (typeof k === 'number' ? '#tr-m' + k : { morning: '#tr-am', night: '#tr-pm', notes: '#tr-notes' }[k]);
 let trDietId = null, trI18n = {};
+const trDiet = () => [].concat(...Object.values(S.diets || {})).find((x) => x.id === trDietId) || null;
+const trAsk = () => { $('#tr-err').textContent = 'Press Translate under a diet first.'; $('#tr-err').hidden = false; };
+function trClose() { trDietId = null; trI18n = {}; $('#tr-box').open = false; $('#tr-err').hidden = true; $('#tr-for').textContent = ''; }
 function trFill() {
-  const lang = $('#tr-lang').value, v = trI18n[lang] || {}, en = [].concat(...Object.values(S.diets || {})).find((x) => x.id === trDietId) || {};
-  const ph = dietIn(en, 'en');
-  $('#tr-am').value = v.morning || ''; $('#tr-am').placeholder = ph.morning || '';
-  $('#tr-pm').value = v.night || ''; $('#tr-pm').placeholder = ph.night || '';
-  $('#tr-notes').value = v.notes || ''; $('#tr-notes').placeholder = ph.notes || '';
-  MEALS.forEach((_, i) => { $('#tr-m' + i).value = (v.meals || [])[i] || ''; $('#tr-m' + i).placeholder = ph.meals[i] || ''; });
+  const lang = $('#tr-lang').value, v = trI18n[lang] || {}, ph = dietIn(trDiet() || { meals: ['', '', '', '', ''] }, 'en');
+  dietParts(ph).forEach(([k]) => { const el = $(TR_BOX(k)); el.value = (typeof k === 'number' ? (v.meals || [])[k] : v[k]) || ''; el.placeholder = (typeof k === 'number' ? ph.meals[k] : ph[k]) || ''; });
 }
 async function openTranslate(id) {
   trDietId = id;
   const r = await S.sb.from('diets').select('i18n').eq('id', id).maybeSingle();
-  if (r.error) return toast(friendly(r.error));
+  if (trDietId !== id) return;   // another diet was opened meanwhile
+  if (r.error) { trClose(); return toast(friendly(r.error)); }
   trI18n = (r.data && r.data.i18n) || {};
+  const d = trDiet(), c = d && S.clients.find((x) => x.id === d.client_id);
+  $('#tr-for').textContent = d ? 'Diet for ' + (c ? c.name : 'this client') + ', ' + fmtDay(dietDay1(d)) + ' to ' + fmtDay(addDays(dietDay1(d), 3)) : '';
   $('#tr-err').hidden = true; $('#tr-box').open = true; trFill();
   $('#tr-box').scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 $('#tr-lang').addEventListener('change', trFill);
+$('#tr-auto').addEventListener('click', async () => {
+  const lang = $('#tr-lang').value, id = trDietId, d = trDiet(), b = $('#tr-auto');
+  if (!isStaff()) return; if (!d) return trAsk();
+  const parts = dietParts(dietIn(d, 'en')).filter((p) => p[1].trim());
+  b.disabled = true; b.textContent = 'Translating…';
+  await trLearn(parts.map((p) => p[1]), lang);
+  b.disabled = false; b.textContent = 'Translate from English';
+  if (trDietId !== id || $('#tr-lang').value !== lang) return;   // another diet or language was opened meanwhile
+  let done = 0;
+  parts.forEach(([k, text, tag]) => { const t = trText(text, lang); if (t) { $(TR_BOX(k)).value = withTag(tag, t); done++; } });
+  $('#tr-err').hidden = true;
+  toast(done === parts.length ? 'Filled in. Check it, then save.' : done ? 'Some parts could not be translated just now. The rest is filled in.' : 'Translation is not available right now.');
+});
 $('#tr-form').addEventListener('submit', async (e) => {
-  e.preventDefault(); if (!isStaff() || !trDietId) return;
-  const lang = $('#tr-lang').value, b = $('#tr-go');
-  const meals = MEALS.map((_, i) => $('#tr-m' + i).value.trim());
+  e.preventDefault(); if (!isStaff()) return; if (!trDiet()) return trAsk();
+  const id = trDietId, lang = $('#tr-lang').value, b = $('#tr-go');
+  const t = { morning: $('#tr-am').value.trim(), meals: MEALS.map((_, i) => $('#tr-m' + i).value.trim()), night: $('#tr-pm').value.trim(), notes: $('#tr-notes').value.trim() };
   b.disabled = true; b.innerHTML = '<span class="spin"></span> Saving…';
-  const r = await S.sb.rpc('save_diet_translation', { p_id: trDietId, p_lang: lang, p_morning: $('#tr-am').value.trim() || null, p_meals: meals, p_night: $('#tr-pm').value.trim() || null, p_notes: $('#tr-notes').value.trim() || null });
+  trRun[id] = (trRun[id] || 0) + 1;   // a hand-written translation is never overwritten by an automatic one still on its way
+  const r = await S.sb.rpc('save_diet_translation', { p_id: id, p_lang: lang, p_morning: t.morning || null, p_meals: t.meals, p_night: t.night || null, p_notes: t.notes || null });
   b.disabled = false; b.textContent = 'Save translation';
-  if (r.error) { $('#tr-err').textContent = friendly(r.error); $('#tr-err').hidden = false; return; }
-  $('#tr-err').hidden = true; trI18n[lang] = { morning: $('#tr-am').value.trim(), meals, night: $('#tr-pm').value.trim(), notes: $('#tr-notes').value.trim() };
+  if (r.error) { if (trDietId === id) { $('#tr-err').textContent = friendly(r.error); $('#tr-err').hidden = false; } return; }
+  if (trDietId === id) { $('#tr-err').hidden = true; trI18n[lang] = t; }
   await refreshStaff(); toast('Translation saved');
 });
 // the client's links (set in config.js): the shop and the website, each tea on Amazon, then the social pages.
 // Each tea: [its name, the config key of its Amazon page, the config key of its "ask about it" page]
-const TEAS = [['Staying Slim Cinnamon', 'amazon', ''], ['Staying Clean Fennel', 'amazon2', 'amazon2help'], ['Staying Calm Chamomile', 'chamomile', 'chamomilehelp']];
+const TEAS = [['Staying Slim Cinnamon', 'amazon', 'amazonhelp'], ['Staying Clean Fennel', 'amazon2', 'amazon2help'], ['Staying Calm Chamomile', 'chamomile', 'chamomilehelp']];
 const SOCIALS = [['instagram', 'Instagram'], ['youtube', 'YouTube'], ['linkedin', 'LinkedIn'], ['facebook', 'Facebook']];
 let linksHtml = null;
 function renderClientLinks() {
@@ -993,7 +1110,7 @@ function renderClientLinks() {
 function langOpts(lg) { return [['en', 'English'], ['hi', 'हिन्दी'], ['bn', 'বাংলা'], ['ta', 'தமிழ்']].map((x) => '<option value="' + x[0] + '"' + (x[0] === lg ? ' selected' : '') + '>' + x[1] + '</option>').join(''); }
 document.addEventListener('change', (e) => {
   if (!e.target.matches || !e.target.matches('.lang-pick')) return;
-  S.lang = e.target.value; lsSet('sf-lang', S.lang); renderClient();
+  S.lang = e.target.value; lsSet('sf-lang', S.lang); trTried = ''; renderClient();   // picking a language is a fresh try at translating
 });
 function renderClientHealth() {
   const c = S.me, ok = !!c.health_consent_at;
@@ -1012,16 +1129,20 @@ function detoxBlock() {
 // Diet text in the language the client picked. A translation the team has not written yet falls back to English.
 const LANGS = ['en', 'hi', 'bn', 'ta'];
 const LBL = {
-  en: { morning: 'Morning', night: 'Night', note: 'Note', meals: MEALS, share: 'Share diet', shop: 'Shop Our Teas', follow: 'Follow us', web: 'Website', copied: 'Diet copied to clipboard', lang: 'Language', ask: 'Ask', onAmazon: (n) => n + ' on Amazon', askAbout: (n) => 'Ask about ' + n },
-  hi: { morning: 'सुबह', night: 'रात', note: 'नोट', meals: ['नाश्ता', 'मिड मील', 'दोपहर का खाना', 'स्नैक', 'रात का खाना'], share: 'डाइट शेयर करें', shop: 'हमारी चाय खरीदें', follow: 'हमें फॉलो करें', web: 'वेबसाइट', copied: 'डाइट कॉपी हो गई', lang: 'भाषा', ask: 'पूछें', onAmazon: (n) => 'Amazon पर ' + n, askAbout: (n) => n + ' के बारे में पूछें' },
-  bn: { morning: 'সকাল', night: 'রাত', note: 'নোট', meals: ['সকালের খাবার', 'মিড মিল', 'দুপুরের খাবার', 'স্ন্যাক', 'রাতের খাবার'], share: 'ডায়েট শেয়ার করুন', shop: 'আমাদের চা কিনুন', follow: 'আমাদের ফলো করুন', web: 'ওয়েবসাইট', copied: 'ডায়েট কপি হয়েছে', lang: 'ভাষা', ask: 'জিজ্ঞাসা', onAmazon: (n) => 'Amazon-এ ' + n, askAbout: (n) => n + ' সম্পর্কে জিজ্ঞাসা করুন' },
-  ta: { morning: 'காலை', night: 'இரவு', note: 'குறிப்பு', meals: ['காலை உணவு', 'இடைவேளை உணவு', 'மதிய உணவு', 'சிற்றுண்டி', 'இரவு உணவு'], share: 'உணவுத் திட்டத்தைப் பகிர்', shop: 'எங்கள் தேநீரை வாங்குங்கள்', follow: 'எங்களைப் பின்தொடருங்கள்', web: 'இணையதளம்', copied: 'நகல் எடுக்கப்பட்டது', lang: 'மொழி', ask: 'கேளுங்கள்', onAmazon: (n) => 'Amazon-இல் ' + n, askAbout: (n) => n + ' பற்றி கேளுங்கள்' },
+  en: { morning: 'Morning', night: 'Night', note: 'Note', meals: MEALS, share: 'Share diet', shop: 'Shop Our Teas', follow: 'Follow us', web: 'Website', copied: 'Diet copied to clipboard', lang: 'Language', ask: 'Ask', onAmazon: (n) => n + ' on Amazon', askAbout: (n) => 'Ask about ' + n, trBusy: 'Translating…', trFail: 'Some parts could not be translated right now and are shown in English.' },
+  hi: { morning: 'सुबह', night: 'रात', note: 'नोट', meals: ['नाश्ता', 'मिड मील', 'दोपहर का खाना', 'स्नैक', 'रात का खाना'], share: 'डाइट शेयर करें', shop: 'हमारी चाय खरीदें', follow: 'हमें फॉलो करें', web: 'वेबसाइट', copied: 'डाइट कॉपी हो गई', lang: 'भाषा', ask: 'पूछें', onAmazon: (n) => 'Amazon पर ' + n, askAbout: (n) => n + ' के बारे में पूछें', trBusy: 'अनुवाद हो रहा है…', trFail: 'अभी कुछ हिस्सों का अनुवाद नहीं हो सका, वे अंग्रेज़ी में दिख रहे हैं।' },
+  bn: { morning: 'সকাল', night: 'রাত', note: 'নোট', meals: ['সকালের খাবার', 'মিড মিল', 'দুপুরের খাবার', 'স্ন্যাক', 'রাতের খাবার'], share: 'ডায়েট শেয়ার করুন', shop: 'আমাদের চা কিনুন', follow: 'আমাদের ফলো করুন', web: 'ওয়েবসাইট', copied: 'ডায়েট কপি হয়েছে', lang: 'ভাষা', ask: 'জিজ্ঞাসা', onAmazon: (n) => 'Amazon-এ ' + n, askAbout: (n) => n + ' সম্পর্কে জিজ্ঞাসা করুন', trBusy: 'অনুবাদ হচ্ছে…', trFail: 'এখন কিছু অংশ অনুবাদ করা যায়নি, সেগুলি ইংরেজিতে দেখানো হচ্ছে।' },
+  ta: { morning: 'காலை', night: 'இரவு', note: 'குறிப்பு', meals: ['காலை உணவு', 'இடைவேளை உணவு', 'மதிய உணவு', 'சிற்றுண்டி', 'இரவு உணவு'], share: 'உணவுத் திட்டத்தைப் பகிர்', shop: 'எங்கள் தேநீரை வாங்குங்கள்', follow: 'எங்களைப் பின்தொடருங்கள்', web: 'இணையதளம்', copied: 'நகல் எடுக்கப்பட்டது', lang: 'மொழி', ask: 'கேளுங்கள்', onAmazon: (n) => 'Amazon-இல் ' + n, askAbout: (n) => n + ' பற்றி கேளுங்கள்', trBusy: 'மொழிபெயர்க்கப்படுகிறது…', trFail: 'இப்போது சில பகுதிகளை மொழிபெயர்க்க முடியவில்லை; அவை ஆங்கிலத்தில் காட்டப்படுகின்றன.' },
 };
 const curLang = () => { const l = S.lang || lsGet('sf-lang'); return LANGS.includes(l) ? l : 'en'; };
-// the diet as the client reads it: { morning, meals[5], night, notes }
+// the diet as it is read: { morning, meals[5], night, notes }.
+// In another language each part is the translation saved with the diet; a part without one is translated by this device, line by line.
 function dietIn(diet, lang) {
-  const m = dietMeals(diet), tr = (lang !== 'en' && diet.i18n && diet.i18n[lang]) || {}, tm = tr.meals || [];
-  return { morning: tr.morning || diet.morning, night: tr.night || diet.night, notes: tr.notes || diet.notes, meals: m.map((x, i) => tm[i] || x) };
+  const m = dietMeals(diet);
+  if (lang === 'en') return { morning: diet.morning, night: diet.night, notes: diet.notes, meals: m.slice() };
+  const tr = (diet.i18n && diet.i18n[lang]) || {}, tm = tr.meals || [], live = (t) => (t ? trShow(t, lang) : t);
+  return { morning: tr.morning || live(diet.morning), night: tr.night || live(diet.night), notes: tr.notes || live(diet.notes),
+    meals: m.map((x, i) => tm[i] || (x ? withTag(tagOf(x), live(untag(x))) : x)) };
 }
 // a meal can carry an optional "[Veg]" or "[Non-veg]" tag in front of its text
 const TAG_RE = /^\[(Veg|Non-veg)\]\s*/;
@@ -1047,15 +1168,6 @@ async function shareDiet(diet, lang) {
     if (navigator.share) { await navigator.share({ title: COACH + ' · diet', text }); return; }
     await navigator.clipboard.writeText(text); toast(L.copied);
   } catch (e) { if (e && e.name !== 'AbortError') toast('Could not share. Try again.'); }
-}
-const TICK = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path class="ic" style="stroke-width:3" d="M4 12.5l5 5L20 6.5"/></svg>';
-function renderLiquids() {
-  const L = S.liquids || [], T = S.ticked || new Set(), n = L.filter((x) => T.has(x.id)).length;
-  $('#lq-h').textContent = L.length ? n + ' of ' + L.length + ' taken today' : 'Daily liquids';
-  $('#lq-list').innerHTML = L.length ? L.map((x) => { const on = T.has(x.id);
-    return '<button class="lq' + (on ? ' on' : '') + '" type="button" role="checkbox" aria-checked="' + on + '" data-liquid="' + esc(x.id) + '"><span class="lq-box">' + TICK + '</span><span class="lq-t"><strong>' + esc(x.name) + '</strong>' + (x.when_text ? '<span class="small muted">' + esc(x.when_text) + '</span>' : '') + '</span></button>'; }).join('')
-    : '<div class="empty">' + esc(COACH) + ' hasn’t added your liquids yet.</div>';
-  $('#lq-tip').textContent = !L.length ? '' : n >= L.length ? 'All done for today.' : 'Tick each one as you take it. +2 stars when you finish the list.';
 }
 function renderClientMsgs() {
   if (!S.me) return;
@@ -1108,7 +1220,7 @@ $('#c-comp').addEventListener('submit', (e) => {
 async function loadStaff() {
   const since = addDays(TODAY, -120);
   const dcols = 'id,client_id,start_date,meals,notes,morning,night,created_at';
-  const [c, p, w, d, dt, t, lq, tk, us, nt] = await Promise.all([
+  const [c, p, w, d, dt, t, us, nt] = await Promise.all([
     S.sb.from('clients').select('*').order('name'),
     S.sb.from('profiles').select('id,username,role,display_name,must_change_pw'),
     allRows(() => S.sb.from('weights').select('client_id,d,kg,at').gte('d', since).order('d').order('client_id')),
@@ -1116,23 +1228,19 @@ async function loadStaff() {
     allRows(() => S.sb.from('diets_recent').select(dcols).order('start_date').order('id'))
       .catch(() => allRows(() => S.sb.from('diets').select(dcols).gte('start_date', addDays(TODAY, -45)).order('start_date').order('id'))),
     allRows(() => S.sb.from('blood_tests').select('*').order('d').order('id')),
-    allRows(() => S.sb.from('liquids').select('id,client_id,name,when_text,sort').eq('active', true).order('sort').order('id')),
-    allRows(() => S.sb.from('liquid_ticks').select('client_id,liquid_id,at').eq('d', TODAY).order('liquid_id')),
     S.sb.rpc('app_usage').then((r) => r, () => ({ error: true })),
     S.sb.from('client_notes').select('client_id,body,updated_at,updated_by'),
     loadComments(), loadThreads()
   ]);
   if (us && !us.error && us.data) S.usage = us.data;
   await loadMealOpts();
-  [c, p, w, d, dt, t, lq, tk].forEach(fixErr);
-  S.clients = c.data || []; S.profiles = {}; S.allWeights = {}; S.days = {}; S.diets = {}; S.allTests = {}; S.liq = {}; S.ticks = {};
+  [c, p, w, d, dt, t].forEach(fixErr);
+  S.clients = c.data || []; S.profiles = {}; S.allWeights = {}; S.days = {}; S.diets = {}; S.allTests = {};
   (p.data || []).forEach((x) => { S.profiles[x.id] = x; });
   (w.data || []).forEach((x) => { (S.allWeights[x.client_id] = S.allWeights[x.client_id] || []).push({ d: x.d, v: num(x.kg), at: x.at }); });
   (d.data || []).forEach((x) => { S.days[x.client_id] = x; });
   (dt.data || []).forEach((x) => { (S.diets[x.client_id] = S.diets[x.client_id] || []).push(x); });
   (t.data || []).forEach((x) => { (S.allTests[x.client_id] = S.allTests[x.client_id] || []).push(x); });
-  (lq.data || []).forEach((x) => { (S.liq[x.client_id] = S.liq[x.client_id] || []).push(x); });
-  (tk.data || []).forEach((x) => { (S.ticks[x.client_id] = S.ticks[x.client_id] || {})[x.liquid_id] = x.at; });
   { const dz = await S.sb.from('detox_menus').select('client_id,body,file_path,file_name,updated_at'); S.detox = {}; (dz.data || []).forEach((x) => { S.detox[x.client_id] = x; }); }
   if (!nt.error) { S.notes = {}; (nt.data || []).forEach((x) => { S.notes[x.client_id] = x; }); }
   if (!S.threads.some((x) => x.kind === 'team')) { const r = await S.sb.rpc('ensure_team'); if (!r.error) await loadThreads(); }
@@ -1168,8 +1276,6 @@ const curDiet = (c) => dietsOf(S.diets[c.id]).cur;
 const nextDiet = (c) => dietsOf(S.diets[c.id]).next;
 const dietDay = (dt) => diffDays(dietDay1(dt), TODAY) + 1;
 const startsTxt = (dt) => (dietDay1(dt) === addDays(TODAY, 1) ? 'tomorrow' : fmtDay(dietDay1(dt)));
-const liqOf = (c) => S.liq[c.id] || [];
-const liqDone = (c) => { const T = S.ticks[c.id] || {}; return liqOf(c).filter((x) => T[x.id]).length; };
 const tmin = (t) => { const m = /^(\d+):(\d+)\s*(AM|PM)$/i.exec(String(t || '').trim()); if (!m) return -1; let h = +m[1] % 12; if (/pm/i.test(m[3])) h += 12; return h * 60 + +m[2]; };
 const isoSeen = new Map();
 const isoDay = (iso) => { let v = isoSeen.get(iso); if (!v) { if (isoSeen.size > 5000) isoSeen.clear(); v = new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }); isoSeen.set(iso, v); } return v; };
@@ -1408,14 +1514,12 @@ function renderActivity() {
       (d.photos || []).forEach((x) => ev.push({ m: tmin(x.t), c, t: 'sent a meal photo' }));
       if ((d.water || 0) >= 10) ev.push({ m: -1, c, t: 'finished all 10 glasses of water' });
     }
-    const L = liqOf(c), T = S.ticks[c.id] || {};
-    if (L.length && L.every((x) => T[x.id])) ev.push({ m: Math.max(...L.map((x) => isoMin(T[x.id]))), c, t: 'ticked all ' + L.length + ' liquids' });
   });
   inboxThreads().forEach((t) => { const c = S.clients.find((x) => x.id === t.client_id); if (c && !t.last_from_staff && t.last_text && isoDay(t.last_at) === TODAY) ev.push({ m: isoMin(t.last_at), c, t: 'sent a message: “' + t.last_text + '”' }); });
   ev.sort((a, b) => b.m - a.m);
   $('#ac2-h').textContent = ev.length ? ev.length + ' update' + (ev.length > 1 ? 's' : '') + ' today' : 'Activity';
   $('#k-activity').innerHTML = ev.length ? ev.slice(0, 14).map((x) => '<div class="act"><span class="mono muted">' + minLabel(x.m) + '</span><span class="avatar" style="width:28px;height:28px;font-size:10px">' + esc(initials(x.c.name)) + '</span><span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><button class="linkbtn" style="padding:0;text-decoration:none;color:var(--ink);font-weight:700" type="button" data-pick="' + esc(x.c.id) + '">' + esc(first(x.c.name)) + '</button> ' + esc(x.t) + '</span></div>').join('')
-    : '<div class="empty">Nothing logged yet today. Weigh-ins, meals, photos and liquids show up here as they happen.</div>';
+    : '<div class="empty">Nothing logged yet today. Weigh-ins, meals and photos show up here as they happen.</div>';
 }
 function renderW7() {
   const n = S.clients.length, days = []; for (let i = 6; i >= 0; i--) days.push(addDays(TODAY, -i));
@@ -1448,16 +1552,13 @@ function buildTasks() {
       else if (isStaff() && !dt) out.push({ g: 'diet', p: 2, title: c.name + ' has no diet yet', sub: 'Write their first 4-day diet', acts: wd });
       else if (isStaff() && dn > 4) out.push({ g: 'diet', p: 1, title: c.name + ' needs a new diet', sub: 'The last one ended ' + fmtDay(addDays(dietDay1(dt), 3)), acts: wd });
       else if (isStaff() && dn === 4) out.push({ g: 'diet', p: 3, title: c.name + '’s diet ends today', sub: 'Send the next one today and it starts ' + fmtDay(addDays(TODAY, 1)), acts: wd });
-      const L = liqOf(c).length, D = liqDone(c);
-      if (L && D < L && hr >= 14) out.push({ g: 'liquid', p: 3, title: c.name + ' hasn’t ticked today’s liquids', sub: D + ' of ' + L + ' taken so far', acts: [['Message', 'data-msg-client="' + esc(c.id) + '" data-draft="liquids"', 'ghost']] });
-      if (isStaff() && L && c.liquids_updated && diffDays(c.liquids_updated, TODAY) >= 30) out.push({ g: 'liquid', p: 3, title: c.name + '’s liquids list is a month old', sub: 'Last updated ' + fmtShort(c.liquids_updated), acts: [['Update list', 'data-pick="' + esc(c.id) + '" data-dmode="liquids"', 'ghost']] });
     }
     const ts = S.allTests[c.id] || [], tl = ts[ts.length - 1];
     if (tl && diffDays(String(tl.created_at).slice(0, 10), TODAY) <= 7) { const bad = TESTS.filter((T) => tl[T[0]] != null && T[3](+tl[T[0]]) === 2).map((T) => T[1] + ' ' + (+tl[T[0]])); if (bad.length) out.push({ g: 'health', p: 2, title: c.name + ': blood test needs a look', sub: bad.join(' · ') + ' · report ' + fmtShort(tl.d), acts: [['View', 'data-pick="' + esc(c.id) + '"', 'ghost']] }); }
   });
   return out.sort((a, b) => a.p - b.p);
 }
-const TK_GROUPS = [['app', 'The app'], ['reply', 'Waiting for a reply'], ['diet', 'Diets'], ['plan', 'Plans'], ['quiet', 'Not logging'], ['signin', 'Not signed in yet'], ['detox', 'Detox days'], ['liquid', 'Liquids'], ['health', 'Blood tests']];
+const TK_GROUPS = [['app', 'The app'], ['reply', 'Waiting for a reply'], ['diet', 'Diets'], ['plan', 'Plans'], ['quiet', 'Not logging'], ['signin', 'Not signed in yet'], ['detox', 'Detox days'], ['health', 'Blood tests']];
 /* a short list stays as it is; a long one is grouped, with three shown per group until it is opened */
 function tasksHtml(tasks, row) {
   if (tasks.length <= 12) return tasks.map(row).join('');
@@ -1516,17 +1617,14 @@ function renderClientsTable() {
   $('#tbl-empty').hidden = !!list.length;
   $('#tbl-empty').textContent = cs.length ? 'No clients match.' : 'No clients yet. Tap Add client to create the first login.';
   $('#tbody').innerHTML = list.map((c) => { const ago = lastLogAgo(c), lp = lossPctOf(c, wsOf(c)), d = S.days[c.id], pr = profOf(c), pl = planLeft(c);
-    const lqn = liqOf(c).length, lqt = lqn ? ' · ' + liqDone(c) + '/' + lqn + ' liquids' : '';
-    const today0 = d ? (d.water || 0) + '/10 water · ' + (d.meals || []).length + ((d.meals || []).length === 1 ? ' meal' : ' meals') + ((d.photos || []).length ? ' · ' + d.photos.length + ' photo' + (d.photos.length > 1 ? 's' : '') : '') : '<span class="muted">Nothing yet</span>';
-    const today = d ? today0 + lqt : (lqn ? '<span class="muted">0/' + lqn + ' liquids</span>' : today0);
+    const today = d ? (d.water || 0) + '/10 water · ' + (d.meals || []).length + ((d.meals || []).length === 1 ? ' meal' : ' meals') + ((d.photos || []).length ? ' · ' + d.photos.length + ' photo' + (d.photos.length > 1 ? 's' : '') : '') : '<span class="muted">Nothing yet</span>';
     return '<tr class="click' + (c.id === S.drawer ? ' sel' : '') + '" data-row="' + esc(c.id) + '"><td><span style="display:flex;align-items:center;gap:10px"><span class="avatar">' + esc(initials(c.name)) + '</span><span style="display:flex;flex-direction:column"><button class="linkbtn" style="padding:0;text-decoration:none;color:var(--ink);font-weight:700" type="button" data-pick="' + esc(c.id) + '">' + esc(c.name) + '</button><span class="small muted">@' + esc(pr.username || '') + (!c.consent_at ? ' · not signed in yet' : pr.must_change_pw ? ' · temporary password' : '') + '</span></span></span></td>'
       + '<td class="num">' + curOf(c, wsOf(c)).toFixed(1) + ' kg' + (wChange(wsOf(c)) ? '<span class="small" style="display:block;white-space:nowrap">' + wChangeHtml(wChange(wsOf(c))) + '</span>' : '') + '</td><td>' + spark(wsOf(c)) + '</td><td class="num"><span class="minibar"><i style="width:' + Math.max(lp / maxL * 100, 0).toFixed(0) + '%"></i></span>' + lp.toFixed(1) + '%</td>'
       + '<td><span class="tag ' + tierCls(c.tier) + '">' + esc(c.tier) + '</span></td><td class="num">' + liveStreak(c) + (liveStreak(c) === 1 ? ' day' : ' days') + '</td><td class="small">' + today + '</td>'
       + '<td><span class="status ' + (ago >= 2 ? 'over' : 'ok') + '" style="text-align:left">' + (ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago > 900 ? 'Never' : ago + ' days ago') + '</span></td>'
       + '<td><span class="status ' + (pl < 0 ? 'over' : pl <= 7 ? 'soon' : 'ok') + '" style="text-align:left">' + (pl < 0 ? 'Ended ' + fmtShort(c.plan_end) : fmtShort(c.plan_end)) + '</span></td></tr>'; }).join('');
-  $('#cl-cards').innerHTML = list.map((c) => { const ago = lastLogAgo(c), lp = lossPctOf(c, wsOf(c)), d = S.days[c.id], pr = profOf(c), lqn = liqOf(c).length;
+  $('#cl-cards').innerHTML = list.map((c) => { const ago = lastLogAgo(c), lp = lossPctOf(c, wsOf(c)), d = S.days[c.id], pr = profOf(c);
     const bits = []; if (d) { bits.push((d.water || 0) + '/10 water'); bits.push((d.meals || []).length + ((d.meals || []).length === 1 ? ' meal' : ' meals')); if ((d.photos || []).length) bits.push(d.photos.length + (d.photos.length === 1 ? ' photo' : ' photos')); }
-    if (lqn) bits.push(liqDone(c) + '/' + lqn + ' liquids');
     return '<button class="cl-card" type="button" data-pick="' + esc(c.id) + '"><span class="avatar">' + esc(initials(c.name)) + '</span><span class="cl-c-t"><strong>' + esc(c.name) + '</strong><span class="small">' + curOf(c, wsOf(c)).toFixed(1) + ' kg · ' + lp.toFixed(1) + '% lost · ' + liveStreak(c) + '-day streak</span>' + (wChange(wsOf(c)) ? '<span class="small">' + wChangeHtml(wChange(wsOf(c))) + '</span>' : '') + '<span class="small muted">' + (bits.length ? esc(bits.join(' · ')) : (!c.consent_at ? 'Not signed in yet' : 'Nothing logged today')) + '</span></span><span class="status ' + (ago >= 2 ? 'over' : 'ok') + '">' + (ago === 0 ? 'Today' : ago === 1 ? 'Yesterday' : ago > 900 ? 'Never' : ago + 'd ago') + '</span></button>'; }).join('');
   renderCred();
 }
@@ -1670,7 +1768,6 @@ async function renderDrawer() {
     + (isStaff() ? sbtBlock(c) : '')
     + '<div class="card" style="padding:18px;gap:10px;animation:none"><span class="eyebrow">Meal photos · earlier this week</span><div id="dr-week"><span class="small muted">Loading…</span></div></div>'
     + '<div class="card" style="padding:18px;gap:6px;animation:none"><div class="card-h"><span class="eyebrow">' + (dt ? (dn <= 4 ? 'Diet · day ' + dn + ' of 4' : 'Diet · new one due') : nextDiet(c) ? 'Diet · starts ' + startsTxt(nextDiet(c)) : 'Diet') + '</span>' + (isStaff() ? '<button class="ghost" type="button" data-edit-plan="' + esc(c.id) + '">' + (dt || nextDiet(c) ? 'Write new diet' : 'Write diet') + '</button>' : '') + '</div>' + (dt || nextDiet(c) ? dietHtml(dt || nextDiet(c), 86) + (dt && nextDiet(c) ? '<span class="small muted" style="padding-top:8px">The next diet is sent and starts ' + startsTxt(nextDiet(c)) + '.</span>' : '') : '<span class="small muted">No diet yet.</span>') + '</div>'
-    + liquidsCard(c)
     + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><span class="eyebrow" style="width:100%">Badges</span>' + BADGES.map((b) => '<span style="display:flex;align-items:center;gap:6px" class="small"><svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true"><path ' + (bs[b.k] ? 'style="fill:' + b.fill + '"' : 'class="hex-l"') + ' d="' + HEX + '"/><g transform="translate(20 20)"><path class="gl' + (bs[b.k] ? ' on' : '') + '" d="' + b.g + '"/></g></svg>' + (bs[b.k] ? b.name : '<span class="muted">' + b.name + '</span>') + '</span>').join('') + '</div>'
     + '<div class="small">Plan ' + fmtShort(c.plan_start) + ' to ' + fmtDay(c.plan_end) + (planLeft(c) < 0 ? ' (ended)' : '') + ' · detox every ' + c.detox_freq + ' days · ' + c.kcal_target + ' kcal target</div>';
   if (isStaff()) h += '<div style="display:flex;gap:10px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:16px"><button class="ghost" style="height:44px" type="button" data-renew="' + esc(c.id) + '">Renew 30 days</button>'
@@ -1704,17 +1801,6 @@ async function renderDrawer() {
       toast(v ? 'Note saved' : 'Note cleared'); renderDrawer();
     });
   }
-  const lf = $('#lq-edit');
-  if (lf) {
-    $('#lq-add').addEventListener('click', () => { if (document.querySelectorAll('#lq-rows .lq-row').length >= 12) return; $('#lq-rows').insertAdjacentHTML('beforeend', lqRow(['', ''])); const ins = $('#lq-rows').lastElementChild.querySelector('input'); if (ins) ins.focus(); });
-    lf.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const items = [...document.querySelectorAll('#lq-rows .lq-row')].map((r) => { const i = r.querySelectorAll('input'); return { name: i[0].value.trim(), when: i[1].value.trim() }; }).filter((x) => x.name);
-      const r = await S.sb.rpc('set_liquids', { p_client: c.id, p_items: items });
-      if (r.error) { const er = $('#lq-err'); er.textContent = friendly(r.error); er.hidden = false; return; }
-      S.drawerMode = null; toast(items.length ? 'Liquids list saved' : 'Liquids list cleared'); await refreshStaff();
-    });
-  }
   const ef = $('#dr-edit');
   if (ef) ef.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1729,17 +1815,6 @@ async function renderDrawer() {
   });
 }
 
-const lqRow = (r) => '<div class="lq-row"><input class="input" maxlength="60" placeholder="Liquid, e.g. Jeera water" aria-label="Liquid" value="' + esc(r[0]) + '"><input class="input" maxlength="60" placeholder="When, e.g. Before breakfast" aria-label="When to take it" value="' + esc(r[1]) + '"><button class="x" type="button" data-lq-rm="1" aria-label="Remove this liquid"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path class="ic" d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
-function liquidsCard(c) {
-  const L = liqOf(c), T = S.ticks[c.id] || {};
-  if (isStaff() && S.drawerMode === 'liquids') {
-    const rows = L.length ? L.map((x) => [x.name, x.when_text]) : [['', ''], ['', '']];
-    return '<form class="card" id="lq-edit" style="padding:18px;gap:12px;animation:none" novalidate><span class="eyebrow">Daily liquids for ' + esc(first(c.name)) + '</span><span class="small muted">They see this as a checklist every day and tick each one off.</span><div id="lq-rows" style="display:flex;flex-direction:column;gap:8px">' + rows.map(lqRow).join('') + '</div><button class="ghost" type="button" id="lq-add" style="align-self:flex-start">Add another</button><div class="err" id="lq-err" role="alert" hidden></div><div class="row"><button class="btn" type="submit">Save list</button><button class="ghost" style="height:44px" type="button" data-dmode="" data-for="' + esc(c.id) + '">Cancel</button></div></form>';
-  }
-  return '<div class="card" style="padding:18px;gap:6px;animation:none"><div class="card-h"><span class="eyebrow">Daily liquids' + (L.length ? ' · ' + liqDone(c) + ' of ' + L.length + ' taken today' : '') + '</span>' + (isStaff() ? '<button class="ghost" type="button" data-dmode="liquids" data-for="' + esc(c.id) + '">' + (L.length ? 'Edit list' : 'Add liquids') + '</button>' : '') + '</div>'
-    + (L.length ? L.map((x) => '<div class="lq-view' + (T[x.id] ? ' on' : '') + '"><span class="lq-box">' + TICK + '</span><span><strong>' + esc(x.name) + '</strong>' + (x.when_text ? ' <span class="small muted">' + esc(x.when_text) + '</span>' : '') + '</span></div>').join('') + (c.liquids_updated ? '<span class="small muted" style="padding-top:6px">List last updated ' + fmtShort(c.liquids_updated) + '</span>' : '')
-      : '<span class="small muted">No liquids list yet.</span>') + '</div>';
-}
 async function loadWeekPhotos(c) {
   const box = $('#dr-week'); if (!box) return;
   const r = await S.sb.from('day_logs').select('d,water,meals,exercise,photos,steps,workout_note').eq('client_id', c.id).gte('d', addDays(TODAY, -6)).lte('d', TODAY).order('d', { ascending: false });
@@ -1784,7 +1859,6 @@ function renderGroupPeople() {
 const DRAFTS = {
   checkin: (c) => 'Hi ' + first(c.name) + ', I haven’t seen your logs for a couple of days. How are you doing? Even a quick weigh-in helps us keep your plan on track.',
   nudge: (c) => 'Good morning ' + first(c.name) + '! Don’t forget your weigh-in today.',
-  liquids: (c) => 'Hi ' + first(c.name) + ', a reminder to take your liquids today and tick them off in the app.',
   detox: (c) => 'Hi ' + first(c.name) + ', your detox day is coming up. Let us know if you have any questions about it.'
 };
 function renewalText(c) { const d = planLeft(c); return 'Hi ' + first(c.name) + ', your ' + c.tier + ' plan ' + (d < 0 ? 'ended on ' : 'ends on ') + fmtDay(c.plan_end) + '. Reply here if you’d like to continue and we’ll renew it for you.'; }
@@ -1861,9 +1935,10 @@ function renderDiet() {
   const opts = cs.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
   if (dsel.dataset.sig !== opts) { dsel.innerHTML = opts; dsel.dataset.sig = opts; }
   $('#dc-form').hidden = !sc;
-  if (!sc) { $('#dc-h').textContent = 'Diet'; $('#dc-eyebrow').textContent = 'Diet'; $('#dc-current').innerHTML = '<div class="empty">Add a client to write their diet.</div>'; $('#dc-history').innerHTML = ''; renderDetoxStaff(null); return; }
+  if (!sc) { $('#dc-h').textContent = 'Diet'; $('#dc-eyebrow').textContent = 'Diet'; $('#dc-current').innerHTML = '<div class="empty">Add a client to write their diet.</div>'; $('#dc-history').innerHTML = ''; renderDetoxStaff(null); if (trDietId) trClose(); return; }
   dsel.value = sc.id;
   const all = S.diets[sc.id] || [], dt = curDiet(sc), nx = nextDiet(sc), dn = dt ? dietDay(dt) : 0, st = dietStatus(sc), span = (x) => fmtDay(dietDay1(x)) + ' to ' + fmtDay(addDays(dietDay1(x), 3));
+  if (trDietId && !all.some((x) => x.id === trDietId)) trClose();   // the translation box was open for another client's diet, or one that is gone
   $('#dc-h').textContent = sc.name; $('#dc-eyebrow').textContent = 'Diet · ' + st[1];
   $('#dc-current').innerHTML = (dt ? '<div class="notice" style="margin-bottom:6px"><strong>' + (dn <= 4 ? 'Current diet' : 'Last diet') + '</strong> · ' + span(dt) + (dn > 4 && !nx ? ' · ' + esc(first(sc.name)) + ' is still following this until you send a new one' : '') + '</div>' + dietHtml(dt, 96) + '<div class="row" style="margin:8px 0 0"><button class="ghost" type="button" data-diet-edit="' + esc(dt.id) + '">Edit this diet</button><button class="ghost" type="button" data-diet-share="' + esc(dt.id) + '">Share diet</button><button class="ghost" type="button" data-diet-tr="' + esc(dt.id) + '">Translate</button></div>' : '')
     + (nx ? '<div class="notice" style="margin:' + (dt ? 16 : 0) + 'px 0 6px"><strong>' + (dt ? 'Next diet' : 'New diet') + '</strong> · ' + span(nx) + ' · sent, ' + esc(first(sc.name)) + ' can already see it</div>' + dietHtml(nx, 96) + '<div class="row" style="margin:8px 0 0"><button class="ghost" type="button" data-diet-edit="' + esc(nx.id) + '">Edit the next diet</button><button class="ghost" type="button" data-diet-share="' + esc(nx.id) + '">Share diet</button><button class="ghost" type="button" data-diet-tr="' + esc(nx.id) + '">Translate</button></div>' : '')
@@ -1899,14 +1974,18 @@ $('#dc-from').addEventListener('change', (e) => { const id = e.target.value, all
 $('#dc-form').addEventListener('submit', async (e) => {
   e.preventDefault(); if (!isStaff() || !S.sel) return;
   const err = $('#dc-err'), fail = (m) => { err.textContent = m; err.hidden = false; };
-  const texts = [0, 1, 2, 3, 4].map((i) => $('#dc-m' + i).value.trim()), meals = texts.map((x, i) => withTag($('#dc-veg-' + i).value, x)), start = $('#dc-start').value, c = S.clients.find((x) => x.id === S.sel);
+  const texts = [0, 1, 2, 3, 4].map((i) => $('#dc-m' + i).value.trim()), meals = texts.map((x, i) => withTag($('#dc-veg-' + i).value, x)), start = $('#dc-start').value, cid = S.sel, c = S.clients.find((x) => x.id === cid);
+  const en = { morning: $('#dc-am').value.trim(), meals, night: $('#dc-pm').value.trim(), notes: $('#dc-notes').value.trim() };
   if (!texts.some(Boolean)) return fail('Write at least one meal.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return fail('Pick the day this diet starts.');
   err.hidden = true; const b = $('#dc-go'), editing = !!S.dietEdit; b.disabled = true; b.innerHTML = '<span class="spin"></span> ' + (editing ? 'Saving…' : 'Sending…');
-  const r = await S.sb.rpc('save_diet', { p_client: S.sel, p_start: start, p_meals: meals, p_notes: $('#dc-notes').value.trim() || null, p_morning: $('#dc-am').value.trim() || null, p_night: $('#dc-pm').value.trim() || null });
+  // the diet this save replaces, when there is one: its translations carry over where the English stays the same
+  const was = await S.sb.from('diets').select('meals,notes,morning,night,i18n').eq('client_id', cid).eq('start_date', start).maybeSingle().then((x) => x.data || null, () => null);
+  const r = await S.sb.rpc('save_diet', { p_client: cid, p_start: start, p_meals: meals, p_notes: en.notes || null, p_morning: en.morning || null, p_night: en.night || null });
   b.disabled = false; b.textContent = editing ? 'Save changes' : 'Send diet';
   if (r.error) return fail(friendly(r.error));
-  if (r.data) autoTranslate(r.data, { morning: $('#dc-am').value.trim(), meals, night: $('#dc-pm').value.trim(), notes: $('#dc-notes').value.trim() });
+  trClose();   // the translation box may hold the text this save has just replaced
+  if (r.data) translateDiet(r.data, en, was);
   S.dietFor = null; S.dietEdit = null; toast((editing ? 'Changes saved for ' : 'Diet sent to ') + first(c.name)); await refreshStaff();
 });
 
@@ -2063,13 +2142,6 @@ document.addEventListener('click', (e) => {
   if (t.dataset.rmMeal != null) { logDay('meal_remove', { i: +t.dataset.rmMeal }, ''); return; }
   if (t.dataset.ex) { S.exType = t.dataset.ex; renderClient(); return; }
   if (t.dataset.lb) { S.lb = t.dataset.lb; renderLeaderboard(); return; }
-  if (t.dataset.liquid) {
-    const id = t.dataset.liquid, on = !S.ticked.has(id);
-    if (on) S.ticked.add(id); else S.ticked.delete(id);
-    sfx('tap'); renderLiquids();
-    queue(async () => { const r = fixErr(await S.sb.rpc('tick_liquid', { p_liquid: id, p_on: on })); await loadClient(); renderClient(); if (r.data && r.data.gained) reward(r.data, 'All liquids taken'); });
-    return;
-  }
   if (t.dataset.thread) { S.openThread = t.dataset.thread; loadMsgs(S.openThread).then(renderClientMsgs).catch((er) => toast(friendly(er))); return; }
   if (t.dataset.react) {
     const tid = S.role === 'client' ? S.openThread : S.kThread;
@@ -2102,7 +2174,6 @@ document.addEventListener('click', (e) => {
   if (t.dataset.closeDrawer) { closeDrawer(); return; }
   if (t.dataset.ibox) { S.ibox = t.dataset.ibox; S.kOpen = false; navKill('thread'); const m = inboxThreads(); S.kThread = (m.find(needsMe) || m[0] || {}).id || null; loadMsgs(S.kThread).then(renderInbox).catch((er) => toast(friendly(er))); return; }
   if (t.dataset.openBc) { openBroadcast(); return; }
-  if (t.dataset.lqRm) { const row = t.closest('.lq-row'); if (row) row.remove(); return; }
   if (t.dataset.dietClient) { S.sel = t.dataset.dietClient; S.dietFor = null; S.dietEdit = null; renderDiet(); return; }
   if (t.dataset.detoxDel && isStaff()) {
     if (!window.confirm('Remove this detox menu? The client will no longer see it.')) return;
@@ -2178,7 +2249,7 @@ setInterval(() => { if (document.visibilityState === 'visible' && isStaff()) ref
 
 /* card icons */
 const ICONS = { scale: 'M4 20h16M6 20l2-12h8l2 12M12 8V4M9 4h6', plate: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', drop: G.drop, run: 'M13 4a2 2 0 1 0 0 .1M7 21l3-6 3 2v4M10 15l1-5 3 2 3 1M8 11l3-1', leaf: G.leaf, target: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', medal: 'M8 3l4 6 4-6M12 21a6 6 0 1 0 0-12 6 6 0 0 0 0 12z', trophy: 'M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8', users: 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM3 21c0-4 3-6 6-6s6 2 6 6M16 3.5a4 4 0 0 1 0 7.5M21 21c0-3-1.5-5-4-5.7', clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2', pulse: 'M3 12h4l2-5 4 10 2-5h6', chat: 'M4 5h16v11H9l-5 4z', check: 'M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9' };
-const CARD_ICONS = { 'wt-h': ['scale', 'forest'], 'cal-h': ['plate', 'ember'], 'wa-h': ['drop', 'water'], 'ex-h': ['run', 'gold'], 'pl-h': ['leaf', 'lime'], 'td-h': ['check', 'forest'], 'ch-h': ['target', 'ember'], 'ac-h': ['medal', 'gold'], 'lb-h': ['trophy', 'gold'], 'cl-h': ['users', 'forest'], 'dc-h': ['leaf', 'lime'], 'rn-h': ['clock', 'ember'], 'dx-h': ['leaf', 'slate'], 'bt-h': ['pulse', 'danger'], 'ms-h': ['chat', 'slate'], 'lq-h': ['drop', 'slate'], 'ib-h': ['chat', 'slate'], 'tk-h': ['check', 'ember'], 'ph-h': ['plate', 'ember'], 'wk-h': ['trophy', 'gold'], 'ac2-h': ['pulse', 'slate'], 'w7-h': ['scale', 'forest'], 'dl-h': ['leaf', 'lime'], 'ci-h': ['scale', 'forest'] };
+const CARD_ICONS = { 'wt-h': ['scale', 'forest'], 'cal-h': ['plate', 'ember'], 'wa-h': ['drop', 'water'], 'ex-h': ['run', 'gold'], 'pl-h': ['leaf', 'lime'], 'td-h': ['check', 'forest'], 'ch-h': ['target', 'ember'], 'ac-h': ['medal', 'gold'], 'lb-h': ['trophy', 'gold'], 'cl-h': ['users', 'forest'], 'dc-h': ['leaf', 'lime'], 'rn-h': ['clock', 'ember'], 'dx-h': ['leaf', 'slate'], 'bt-h': ['pulse', 'danger'], 'ms-h': ['chat', 'slate'], 'ib-h': ['chat', 'slate'], 'tk-h': ['check', 'ember'], 'ph-h': ['plate', 'ember'], 'wk-h': ['trophy', 'gold'], 'ac2-h': ['pulse', 'slate'], 'w7-h': ['scale', 'forest'], 'dl-h': ['leaf', 'lime'], 'ci-h': ['scale', 'forest'] };
 Object.entries(CARD_ICONS).forEach(([hid, [ic, col]]) => {
   const h = document.getElementById(hid); if (!h) return; const head = h.closest('.card-h > div'); if (!head) return;
   const w = document.createElement('div'); w.className = 'head'; head.parentNode.insertBefore(w, head);

@@ -143,19 +143,8 @@ tr.click:hover td{background:var(--soft)}
 .auth-help{text-align:center}
 @media (max-width:520px){.gate.auth{padding-top:calc(72px + env(safe-area-inset-top,0px))}}
 
-/* ---- update 2: liquids, diets, photos feed, activity, phone layout for the team ---- */
+/* ---- update 2: diets, photos feed, activity, phone layout for the team ---- */
 .ta{padding:10px 12px;resize:vertical;min-height:44px;line-height:1.4}
-.lq-list{display:flex;flex-direction:column;gap:8px}
-.lq{appearance:none;display:flex;gap:12px;align-items:center;text-align:left;padding:12px;border:1px solid var(--line);background:var(--card);border-radius:8px;cursor:pointer;width:100%;min-height:56px;transition:background .15s,border-color .15s}
-.lq:hover{border-color:var(--ink)}
-.lq.on{background:color-mix(in srgb,var(--forest) 8%,var(--card));border-color:var(--forest)}
-.lq-box{width:26px;height:26px;border-radius:7px;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;flex-shrink:0;color:transparent}
-.lq.on .lq-box,.lq-view.on .lq-box{background:var(--forest);border-color:var(--forest);color:#fff}
-.lq-t{display:flex;flex-direction:column;min-width:0}
-.lq-view{display:flex;gap:10px;align-items:center;font-size:14px;padding:4px 0}
-.lq-view .lq-box{width:20px;height:20px;border-radius:5px}
-.lq-view .lq-box svg{width:12px;height:12px}
-.lq-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 36px;gap:8px;align-items:center}
 .diet-row{display:grid;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 .diet-foot{display:flex;gap:12px;align-items:center;padding-top:14px}
 .diet-dots{display:flex;gap:5px;flex-shrink:0}
@@ -197,9 +186,6 @@ tr.click:hover td{background:var(--soft)}
   #p-clients .tbl-wrap{display:none}
   .cl-cards{display:flex;flex-direction:column}
   .dc-meals{grid-template-columns:1fr}
-  .lq-row{grid-template-columns:1fr 36px}
-  .lq-row input:nth-child(2){grid-column:1}
-  .lq-row button{grid-row:1;grid-column:2}
   .inbox{grid-template-columns:1fr}
   .inbox.open .threads{display:none}
   .inbox:not(.open) > div:last-child{display:none}
@@ -318,6 +304,9 @@ tr.click:hover td{background:var(--soft)}
   .lk-split .lk-teas { grid-area: teas; align-content: center; min-width: 0; padding-left: 26px; border-left: 1px solid var(--line, #e1e8ed); }
 }
 .lang-pick { max-width: 150px; }
+/* the language picker under the diet, with a short note beside it while a translation is on its way */
+.lang-row { margin-top: 12px; align-items: center; }
+.lang-note { flex: 1 1 180px; min-width: 0; line-height: 1.4; }
 /* veg / non-veg tags on diet meals (optional, set by the team) */
 .veg-pick {max-width: 260px; margin-bottom: 6px}
 .veg-tag {display: inline-block; font-size: 11px; font-weight: 600; line-height: 1; padding: 4px 7px; border-radius: 999px; margin-right: 6px; vertical-align: middle}
