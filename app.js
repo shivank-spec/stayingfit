@@ -8,7 +8,7 @@ if (!document.getElementById('ctabs')) { let again = false; try { again = !sessi
 const CFG = window.STAYINGFIT_CONFIG || {};
 const COACH = CFG.coachName || 'your coach';
 const $ = (s) => document.querySelector(s);
-const APP_VER = '30';
+const APP_VER = '31';
 /* when the app itself breaks on someone's phone, leave a short note for whoever looks after it */
 let errSent = 0; const errSeen = {};
 function reportError(msg, src) {
@@ -140,7 +140,9 @@ function toast(text, star) {
   el.innerHTML = (star ? '<svg class="burst" viewBox="0 0 48 48" aria-hidden="true"><line class="ray" x1="24" y1="2" x2="24" y2="8"/><line class="ray" x1="24" y1="40" x2="24" y2="46"/><line class="ray" x1="2" y1="24" x2="8" y2="24"/><line class="ray" x1="40" y1="24" x2="46" y2="24"/><line class="ray" x1="8" y1="8" x2="12" y2="12"/><line class="ray" x1="36" y1="36" x2="40" y2="40"/><line class="ray" x1="40" y1="8" x2="36" y2="12"/><line class="ray" x1="8" y1="40" x2="12" y2="36"/><polygon class="st" points="24 11 27.8 19 36.5 19.9 30 25.8 31.8 34.4 24 30 16.2 34.4 18 25.8 11.5 19.9 20.2 19"/></svg>'
     : '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path class="ic" style="stroke-width:2.6" d="M4 12.5l5 5L20 6.5"/></svg>') + '<span>' + esc(text) + '</span>';
   fx.querySelectorAll('.toast').forEach((t) => t.remove());
-  fx.appendChild(el); setTimeout(() => el.remove(), 3000); if (star) sfx('star');
+  const ms = Math.max(3000, Math.min(7000, 1500 + String(text).length * 40));   // a long message stays long enough to be read
+  if (ms > 3000) el.style.animationDuration = (ms - 200) + 'ms';
+  fx.appendChild(el); setTimeout(() => el.remove(), ms); if (star) sfx('star');
 }
 function bumpStars() { const s = $('#st-stars'); s.classList.remove('bump'); void s.offsetWidth; s.classList.add('bump'); }
 function growFlame() { const f = $('#flame'); f.classList.remove('grow'); void f.getBoundingClientRect(); f.classList.add('grow'); setTimeout(() => f.classList.remove('grow'), 950); }
@@ -312,14 +314,15 @@ async function boot() {
   });
   const { data } = await S.sb.auth.getSession();
   S.session = data.session;
-  if (S.session) await route(); else { trForget(); showLogin(); }   // nobody is signed in: no diet text stays on the device
+  // Nobody is signed in: no diet text stays on the device. A sign-in that is still stored (the server could not be reached to renew it) keeps it.
+  if (S.session) await route(); else { if (!lsGet('sf-auth')) trForget(); showLogin(); }
 }
 function signedOut() {
   if (S.rt && S.sb) { try { S.sb.removeChannel(S.rt); } catch (e) {} }
   S.rt = null; closeDrawer(); closeModal(); closeZoom(); forgetPush(); navReset();
   Object.assign(S, freshState()); S.session = null;
   document.body.classList.remove('readonly'); delete document.body.dataset.ctab; delete document.body.dataset.stab; setBadge(0);
-  ['#li-pw', '#np-user', '#np-old', '#np-new', '#np-new2'].forEach((s) => { $(s).value = ''; }); clearSteps(); trForget(); trTried = '';
+  ['#li-pw', '#np-user', '#np-old', '#np-new', '#np-new2'].forEach((s) => { $(s).value = ''; }); clearSteps(); trForget(); trFresh();
   $('#view-client').hidden = true; $('#view-staff').hidden = true;
   showLogin();
 }
@@ -978,7 +981,11 @@ const TR_SERVICES = [
     if (s.length > 450) return null;   // it takes 500 characters at most
     const j = await trFetch('https://api.mymemory.translated.net/get?q=' + encodeURIComponent(s) + '&langpair=en|' + lang), t = j && j.responseData && j.responseData.translatedText;
     if (!j || +j.responseStatus !== 200 || typeof t !== 'string' || /MYMEMORY WARNING|QUERY LENGTH LIMIT/i.test(t)) throw new Error('refused');
-    const ta = document.createElement('textarea'); ta.innerHTML = t;   // it writes ' and " as &#39; and &quot;
+    // It can also answer with the stored translation of some other, similar sentence. Only an exact match or its own machine
+    // translation of this line is taken (an answer that does not say where it came from is taken as before).
+    const ms = Array.isArray(j.matches) ? j.matches : [], mt = ms.find((x) => x && x['created-by'] === 'MT!' && typeof x.translation === 'string');
+    let use = t; if (+j.responseData.match < 0.99 && !(mt && mt.translation === t)) { if (!mt) return null; use = mt.translation; }
+    const ta = document.createElement('textarea'); ta.innerHTML = use;   // it writes ' and " as &#39; and &quot;
     return trTake(s, ta.value, lang);
   })]
 ];
@@ -986,6 +993,8 @@ const trOff = {};   // a service that has just refused is left alone for a minut
 /* fetches every line of these texts that is not remembered yet. A line no service answers stays unknown. */
 async function trLearn(texts, lang) {
   const epoch = trEpoch; let need = trMissing(texts, lang);
+  // the lines of these texts that are remembered already count as fresh, so the clear-out cannot take them while this job runs
+  if (need.length) texts.forEach((t) => trLines(t).forEach((l) => { const k = lang + '|' + l.trim(), v = trMem.get(k); if (v !== undefined) { trMem.delete(k); trMem.set(k, v); } }));
   for (const [id, run] of TR_SERVICES) {
     if (!need.length) break;
     if ((trOff[id] || 0) > Date.now()) continue;
@@ -1010,8 +1019,10 @@ async function translateDiet(id, en, was) {
   const wasEn = was ? dietIn(was, 'en') : null, same = (a, b) => a.trim() === b.trim(), parts = dietParts(en).filter((p) => p[1].trim());
   // the diet as it stands in the database: null when it has been deleted, undefined when it could not be read
   const read = () => S.sb.from('diets').select('meals,notes,morning,night,i18n').eq('id', id).maybeSingle().then((x) => (x.error ? undefined : x.data), () => undefined);
-  const base = await read();   // as this save left it
+  const shape = trShape(en), base = await read();   // as this save left it
   if (!mine() || base === null) return;
+  // Not the text this device has just saved: another device saved the same diet in between, and writes its own translations.
+  if (base && trShape(base) !== shape) { reportError('translateDiet: the diet read back is not the one just saved (' + trShape(base).length + ' against ' + shape.length + ' characters)', 'tr'); return; }
   let open = 0, wrote = 0;
   for (const lang of TR_LANGS) {
     const old = (was && was.i18n && was.i18n[lang]) || {};
@@ -1023,54 +1034,74 @@ async function translateDiet(id, en, was) {
     // Looked at again just before each write. Deleted, or saved with other words from another device while this was translating:
     // these translations belong to text that is no longer there, and that other save writes its own.
     const row = await read();
-    if (!mine() || row === null || (row && base && trShape(row) !== trShape(base))) return;
+    if (!mine() || row === null || (row && trShape(row) !== shape)) return;
     if (trShape(t) === trShape(((row && row.i18n) || {})[lang] || {})) continue;   // already saved exactly like this
     const r = await S.sb.rpc('save_diet_translation', { p_id: id, p_lang: lang, p_morning: t.morning || null, p_meals: t.meals, p_night: t.night || null, p_notes: t.notes || null }).then((x) => x, () => ({ error: true }));
     if (!mine()) return;
     if (r.error) open++; else wrote++;
   }
-  if (open) toast('Translation not finished. The client’s app will try again when they open the diet.');
-  else if (wrote) toast('Diet translated: Hindi, Bengali, Tamil');
+  if (open) toast('Diet saved. Translation not finished: the client’s app will finish it when they open the diet.');
+  else if (wrote) toast('Diet saved and translated: Hindi, Bengali, Tamil');
 }
 /* The client's own device translates whatever the saved translation does not cover.
    Returns the name of the note to show under the language picker: 'trBusy', 'trFail' or ''. */
-let trJob = null, trTried = '', trTriedAt = 0;
+const TR_AGAIN = 4;
+let trJob = null, trTried = '', trTriedAt = 0, trAgainT = null, trAgainN = 0, trAgainFor = '';
+/* a fresh start: the next look at the diet is a new try */
+function trFresh() { trTried = ''; trAgainN = 0; trAgainFor = ''; clearTimeout(trAgainT); trAgainT = null; }
+/* After a try that came to nothing: one more by itself once the services have rested, while the client is looking at the app.
+   At most TR_AGAIN of them for the same lines; after that it waits for the client to do something. */
+function trAgain(sig) {
+  clearTimeout(trAgainT); trAgainT = null;
+  if (sig !== trAgainFor) { trAgainFor = sig; trAgainN = 0; }
+  if (trAgainN >= TR_AGAIN) return;
+  const at = Math.max(trTriedAt + TR_REST, ...TR_SERVICES.map((x) => trOff[x[0]] || 0));
+  trAgainT = setTimeout(() => { trAgainT = null; if (S.role === 'client' && S.me && !$('#app').hidden && document.visibilityState === 'visible') { trAgainN++; renderClientDiet(); } }, Math.max(0, at - Date.now()) + 250);
+}
 function liveTranslate(diets, lang) {
   const texts = [].concat(...diets.filter(Boolean).map((d) => { const en = dietIn(d, 'en'), tr = (d.i18n && d.i18n[lang]) || {}; return dietParts(en).filter((p) => !partOf(tr, p[0]).trim()).map((p) => p[1]); }));
-  const need = trMissing(texts, lang); if (!need.length) return '';
+  const need = trMissing(texts, lang); if (!need.length) { clearTimeout(trAgainT); trAgainT = null; return ''; }
   if (trJob) return 'trBusy';
-  const sig = lang + '|' + need.join('\n');
-  if (sig === trTried && Date.now() - trTriedAt < TR_REST) return 'trFail';   // just tried, and nothing came of it
-  trTried = sig; trTriedAt = Date.now();
+  const sig = lang + '|' + need.join('\n'), now = Date.now();
+  // just tried and nothing came of it, or every service has just refused and is being left alone (that is not counted as a try)
+  if ((sig === trTried && now - trTriedAt < TR_REST) || TR_SERVICES.every((x) => (trOff[x[0]] || 0) > now)) { trAgain(sig); return 'trFail'; }
+  trTried = sig; trTriedAt = now;
   trJob = trLearn(texts, lang).then(() => {}, () => {}).then(() => { trJob = null; if (S.role === 'client' && S.me && !$('#app').hidden) renderClientDiet(); });
   return 'trBusy';
 }
 /* the team's box for reading a saved translation and correcting it by hand */
 const TR_BOX = (k) => (typeof k === 'number' ? '#tr-m' + k : { morning: '#tr-am', night: '#tr-pm', notes: '#tr-notes' }[k]);
-let trDietId = null, trI18n = {};
-const trDiet = () => [].concat(...Object.values(S.diets || {})).find((x) => x.id === trDietId) || null;
-const trAsk = () => { $('#tr-err').textContent = 'Press Translate under a diet first.'; $('#tr-err').hidden = false; };
-function trClose() { trDietId = null; trI18n = {}; $('#tr-box').open = false; $('#tr-err').hidden = true; $('#tr-for').textContent = ''; }
+// trDietId: the diet the box is for. trSrc: that diet as read from the database when the box was opened (its English is the hint in each box,
+// and a translation is only saved while the English is still that). trShown: set once the boxes hold that diet's text.
+let trDietId = null, trI18n = {}, trSrc = null, trShown = null;
+const trGoing = {};   // per diet: the automatic translation still on its way after a save
+const TR_EMPTY = { meals: ['', '', '', '', ''] }, TR_LOADING = 'Still loading this diet. Try again in a moment.';
+const trAsk = (m) => { $('#tr-err').textContent = m || 'Press Translate under a diet first.'; $('#tr-err').hidden = false; };
+const trFor = (text) => { const el = $('#tr-for'); if (el) el.textContent = text; };   // a page kept from before v29 has no such line
+function trClose() { trDietId = null; trShown = null; trSrc = null; trI18n = {}; $('#tr-box').open = false; $('#tr-err').hidden = true; trFor(''); }
 function trFill() {
-  const lang = $('#tr-lang').value, v = trI18n[lang] || {}, ph = dietIn(trDiet() || { meals: ['', '', '', '', ''] }, 'en');
+  const lang = $('#tr-lang').value, v = trI18n[lang] || {}, ph = dietIn(trSrc || TR_EMPTY, 'en');
   dietParts(ph).forEach(([k]) => { const el = $(TR_BOX(k)); el.value = (typeof k === 'number' ? (v.meals || [])[k] : v[k]) || ''; el.placeholder = (typeof k === 'number' ? ph.meals[k] : ph[k]) || ''; });
 }
 async function openTranslate(id) {
-  trDietId = id;
-  const r = await S.sb.from('diets').select('i18n').eq('id', id).maybeSingle();
+  trClose(); trDietId = id;   // shut while it loads: nothing of another diet stays within reach of Save
+  // the diet has just been saved and is still being translated: the box opens when that is done, so it shows what was saved
+  if (trGoing[id]) { toast('Still translating this diet. The box opens in a moment.'); await Promise.race([trGoing[id].catch(() => {}), new Promise((r) => setTimeout(r, 20000))]); if (trDietId !== id) return; }
+  const r = await S.sb.from('diets').select('client_id,start_date,meals,notes,morning,night,i18n').eq('id', id).maybeSingle();
   if (trDietId !== id) return;   // another diet was opened meanwhile
   if (r.error) { trClose(); return toast(friendly(r.error)); }
-  trI18n = (r.data && r.data.i18n) || {};
-  const d = trDiet(), c = d && S.clients.find((x) => x.id === d.client_id);
-  $('#tr-for').textContent = d ? 'Diet for ' + (c ? c.name : 'this client') + ', ' + fmtDay(dietDay1(d)) + ' to ' + fmtDay(addDays(dietDay1(d), 3)) : '';
-  $('#tr-err').hidden = true; $('#tr-box').open = true; trFill();
+  if (!r.data) { trClose(); refreshStaff(); return toast('That diet is no longer there.'); }
+  const d = r.data, c = S.clients.find((x) => x.id === d.client_id);
+  trSrc = d; trI18n = d.i18n || {};
+  trFor('Diet for ' + (c ? c.name : 'this client') + ', ' + fmtDay(dietDay1(d)) + ' to ' + fmtDay(addDays(dietDay1(d), 3)));
+  $('#tr-err').hidden = true; $('#tr-box').open = true; trFill(); trShown = id;
   $('#tr-box').scrollIntoView({ block: 'start', behavior: 'smooth' });
 }
 $('#tr-lang').addEventListener('change', trFill);
 $('#tr-auto').addEventListener('click', async () => {
-  const lang = $('#tr-lang').value, id = trDietId, d = trDiet(), b = $('#tr-auto');
-  if (!isStaff()) return; if (!d) return trAsk();
-  const parts = dietParts(dietIn(d, 'en')).filter((p) => p[1].trim());
+  const lang = $('#tr-lang').value, id = trDietId, b = $('#tr-auto');
+  if (!isStaff()) return; if (!id) return trAsk(); if (trShown !== id) return trAsk(TR_LOADING);
+  const parts = dietParts(dietIn(trSrc, 'en')).filter((p) => p[1].trim());
   b.disabled = true; b.textContent = 'Translating…';
   await trLearn(parts.map((p) => p[1]), lang);
   b.disabled = false; b.textContent = 'Translate from English';
@@ -1081,10 +1112,18 @@ $('#tr-auto').addEventListener('click', async () => {
   toast(done === parts.length ? 'Filled in. Check it, then save.' : done ? 'Some parts could not be translated just now. The rest is filled in.' : 'Translation is not available right now.');
 });
 $('#tr-form').addEventListener('submit', async (e) => {
-  e.preventDefault(); if (!isStaff()) return; if (!trDiet()) return trAsk();
-  const id = trDietId, lang = $('#tr-lang').value, b = $('#tr-go');
-  const t = { morning: $('#tr-am').value.trim(), meals: MEALS.map((_, i) => $('#tr-m' + i).value.trim()), night: $('#tr-pm').value.trim(), notes: $('#tr-notes').value.trim() };
+  e.preventDefault(); if (!isStaff()) return;
+  const id = trDietId, lang = $('#tr-lang').value, b = $('#tr-go'), src = trSrc, had = trI18n[lang] || {};
+  if (!id) return trAsk(); if (trShown !== id) return trAsk(TR_LOADING);
+  // a meal box holding only its Veg / Non-veg label is an empty one
+  const t = { morning: $('#tr-am').value.trim(), meals: MEALS.map((_, i) => { const v = $('#tr-m' + i).value.trim(); return withTag(tagOf(v), untag(v)); }), night: $('#tr-pm').value.trim(), notes: $('#tr-notes').value.trim() };
   b.disabled = true; b.innerHTML = '<span class="spin"></span> Saving…';
+  // Looked at again first: a translation is saved only for the English it was written for, and never over a newer one from elsewhere.
+  const now = await S.sb.from('diets').select('meals,notes,morning,night,i18n').eq('id', id).maybeSingle().then((x) => (x.error ? undefined : x.data), () => undefined);
+  const stale = now === null ? 'This diet was deleted, so nothing was saved.'
+    : now && trShape(now) !== trShape(src) ? 'The English text of this diet was changed after you opened it here, so nothing was saved. Press Translate under the diet to load the new text.'
+    : now && trShape((now.i18n || {})[lang] || {}) !== trShape(had) ? 'A newer translation of this diet was saved after you opened it here, so nothing was saved. Press Translate under the diet to see it.' : '';
+  if (stale) { b.disabled = false; b.textContent = 'Save translation'; if (trDietId === id) trAsk(stale); return; }
   trRun[id] = (trRun[id] || 0) + 1;   // a hand-written translation is never overwritten by an automatic one still on its way
   const r = await S.sb.rpc('save_diet_translation', { p_id: id, p_lang: lang, p_morning: t.morning || null, p_meals: t.meals, p_night: t.night || null, p_notes: t.notes || null });
   b.disabled = false; b.textContent = 'Save translation';
@@ -1115,7 +1154,7 @@ function renderClientLinks() {
 function langOpts(lg) { return [['en', 'English'], ['hi', 'हिन्दी'], ['bn', 'বাংলা'], ['ta', 'தமிழ்']].map((x) => '<option value="' + x[0] + '"' + (x[0] === lg ? ' selected' : '') + '>' + x[1] + '</option>').join(''); }
 document.addEventListener('change', (e) => {
   if (!e.target.matches || !e.target.matches('.lang-pick')) return;
-  S.lang = e.target.value; lsSet('sf-lang', S.lang); trTried = ''; renderClient();   // picking a language is a fresh try at translating
+  S.lang = e.target.value; lsSet('sf-lang', S.lang); trFresh(); renderClient();   // picking a language is a fresh try at translating
 });
 function renderClientHealth() {
   const c = S.me, ok = !!c.health_consent_at;
@@ -1147,7 +1186,8 @@ function dietIn(diet, lang) {
   if (lang === 'en') return { morning: diet.morning, night: diet.night, notes: diet.notes, meals: m.slice() };
   const tr = (diet.i18n && diet.i18n[lang]) || {}, tm = tr.meals || [], live = (t) => (t ? trShow(t, lang) : t);
   return { morning: tr.morning || live(diet.morning), night: tr.night || live(diet.night), notes: tr.notes || live(diet.notes),
-    meals: m.map((x, i) => tm[i] || (x ? withTag(tagOf(x), live(untag(x))) : x)) };
+    // a saved meal counts only when it has text; the Veg / Non-veg label is the English one's
+    meals: m.map((x, i) => (untag(tm[i]).trim() ? withTag(tagOf(x) || tagOf(tm[i]), untag(tm[i])) : x ? withTag(tagOf(x), live(untag(x))) : x)) };
 }
 // a meal can carry an optional "[Veg]" or "[Non-veg]" tag in front of its text
 const TAG_RE = /^\[(Veg|Non-veg)\]\s*/;
@@ -1988,13 +2028,17 @@ $('#dc-form').addEventListener('submit', async (e) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return fail('Pick the day this diet starts.');
   err.hidden = true; const b = $('#dc-go'), editing = !!S.dietEdit; b.disabled = true; b.innerHTML = '<span class="spin"></span> ' + (editing ? 'Saving…' : 'Sending…');
   // the diet this save replaces, when there is one: its translations carry over where the English stays the same
-  const was = await S.sb.from('diets').select('meals,notes,morning,night,i18n').eq('client_id', cid).eq('start_date', start).maybeSingle().then((x) => x.data || null, () => null);
+  const old = () => S.sb.from('diets').select('meals,notes,morning,night,i18n').eq('client_id', cid), got = (q) => q.maybeSingle().then((x) => x.data || null, () => null);
+  // a new diet: the client's latest one stands in, so a diet copied from it keeps the translations (and the team's corrections) of the parts left as they were
+  const was = (await got(old().eq('start_date', start))) || (await got(old().order('start_date', { ascending: false }).limit(1)));
   const r = await S.sb.rpc('save_diet', { p_client: cid, p_start: start, p_meals: meals, p_notes: en.notes || null, p_morning: en.morning || null, p_night: en.night || null });
-  b.disabled = false; b.textContent = editing ? 'Save changes' : 'Send diet';
-  if (r.error) return fail(friendly(r.error));
-  trClose();   // the translation box may hold the text this save has just replaced
-  if (r.data) translateDiet(r.data, en, was);
-  S.dietFor = null; S.dietEdit = null; toast((editing ? 'Changes saved for ' : 'Diet sent to ') + first(c.name)); await refreshStaff();
+  b.textContent = editing ? 'Save changes' : 'Send diet';
+  if (r.error) { b.disabled = false; return fail(friendly(r.error)); }
+  if (trDietId === r.data) trClose();   // the translation box holds the text this save has just replaced
+  if (r.data) { const id = r.data, go = translateDiet(id, en, was); trGoing[id] = go; go.finally(() => { if (trGoing[id] === go) delete trGoing[id]; }); }
+  S.dietFor = null; S.dietEdit = null; toast((editing ? 'Changes saved for ' : 'Diet sent to ') + first(c.name));
+  // the button stays off until the list shows this save: a second press would save from a list that does not have it yet
+  try { for (let i = 0; staffBusy && i < 100; i++) await new Promise((res) => setTimeout(res, 50)); await refreshStaff(); } finally { b.disabled = false; }
 });
 
 // the team's detox card in the Diet tab: shows the current menu, and saves a new one (text, a file, or both)
@@ -2251,7 +2295,7 @@ function refreshVisible() {
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshVisible(); });
 function syncOnline() { $('#offline').hidden = navigator.onLine !== false; }
-window.addEventListener('online', () => { syncOnline(); refreshVisible(); });
+window.addEventListener('online', () => { syncOnline(); trFresh(); TR_SERVICES.forEach((x) => { delete trOff[x[0]]; }); refreshVisible(); });   // back online: translating is tried again at once
 window.addEventListener('offline', syncOnline);
 setInterval(() => { if (document.visibilityState === 'visible' && isStaff()) refreshVisible(); }, 120000);
 

@@ -1,3 +1,5 @@
+-- NOTE (Dec 2026): do not run this file again on the live database. It holds older versions of functions that later files
+-- replaced; if it is ever re-run, run leaderboard-privacy.sql and translation-v2.sql again afterwards.
 -- Stayingfit: assistant privileges, live updates, staff blood-test uploads
 -- Run once in Supabase > SQL Editor (safe to re-run).
 

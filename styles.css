@@ -511,6 +511,6 @@ tbody tr.sel{background:color-mix(in srgb,var(--slate) 9%,transparent)}
 .cf.b{width:11px;height:6px;animation-duration:2.4s}
 .cf.c{width:7px;height:7px;border-radius:50%;animation-duration:1.8s}
 @keyframes fall{0%{opacity:1;transform:translateY(0) rotate(0)}85%{opacity:1}100%{opacity:0;transform:translateY(100vh) rotate(640deg)}}
-@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+@media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.toast{animation:none!important}}
 
 em,i,cite,dfn,var,address{font-style:normal}

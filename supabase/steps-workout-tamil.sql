@@ -1,3 +1,5 @@
+-- NOTE (Dec 2026): do not run this file again on the live database. It holds older versions of functions that later files
+-- replaced; if it is ever re-run, run leaderboard-privacy.sql and translation-v2.sql again afterwards.
 -- Stayingfit: optional steps and a typed workout for each day (the client or the team can type them).
 -- Diet translations also go into Tamil. Safe to re-run.
 

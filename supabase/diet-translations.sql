@@ -1,3 +1,5 @@
+-- NOTE (Dec 2026): do not run this file again on the live database. It holds older versions of functions that later files
+-- replaced; if it is ever re-run, run leaderboard-privacy.sql and translation-v2.sql again afterwards.
 -- Stayingfit: Hindi and Bengali versions of a diet, written by the team next to the English one.
 -- The client picks a language in the app; where a translation is missing the English text shows.
 -- Safe to re-run.

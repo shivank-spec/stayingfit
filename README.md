@@ -31,7 +31,7 @@ A browser app made of plain HTML, CSS and JavaScript, with no build step. Logins
 
 1. **Create a Supabase project** at supabase.com (free). Pick region **Mumbai** and save the database password somewhere safe.
 2. **Turn off public sign-ups.** Authentication → Sign In / Providers → turn **off** "Allow new users to sign up". Leave the Email provider on.
-3. **Build the database.** SQL Editor → New query → paste the whole of `supabase/setup.sql` → Run. It's safe to run again later.
+3. **Build the database.** SQL Editor → New query → paste the whole of `supabase/setup.sql` → Run. Do not run it again on the live database: it would put back older versions of functions that later files replaced. If it is ever run again, run every later file in `supabase/` again after it, ending with `leaderboard-privacy.sql` and `translation-v2.sql`.
 4. **Connect the app.** Project Settings → API Keys. Copy the **Project URL** and the **publishable key** (it starts with `sb_publishable_`; the legacy "anon" key also works) into `config.js`.
    **Never** put the secret / service_role key anywhere in these files.
 5. **Make the staff logins.** In the SQL Editor, run (with your own temporary passwords, at least 8 characters):

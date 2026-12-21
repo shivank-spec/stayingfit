@@ -16,7 +16,7 @@
 <meta name="apple-mobile-web-app-title" content="Stayingfit">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="preload" href="fonts/pjs.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=2">
 <link rel="stylesheet" href="app.css?v=15">
 <link rel="stylesheet" href="theme.css?v=4">
 </head>
@@ -105,7 +105,7 @@
     <h1>Before you start</h1>
     <p>Stayingfit keeps what you log (weight, meals, meal photos, water and workouts) so Pushpanjali and her team can guide your plan.</p>
     <ul class="consent-list">
-      <li>Only Pushpanjali and her assistant can see your logs and photos. Other clients see only your first name and progress on the leaderboard.</li>
+      <li>Only Pushpanjali and her assistant can see your logs and photos. The leaderboard shows you only your own place.</li>
       <li>Your data is never sold or shared with anyone else.</li>
       <li>You can ask Pushpanjali to delete your account and data at any time.</li>
     </ul>
@@ -400,7 +400,7 @@
       <form id="bc-form" hidden novalidate style="display:flex;flex-direction:column;gap:12px;padding:14px;background:var(--soft)">
         <strong>Broadcast to clients</strong>
         <span class="small muted">One message goes into each client's own chat with you. Their replies stay private.</span>
-        <div class="field"><label class="lbl" for="bc-text">Message</label><textarea class="ta" id="bc-text" maxlength="1000" rows="3" placeholder="e.g. Reminder: drink your morning liquids before breakfast."></textarea></div>
+        <div class="field"><label class="lbl" for="bc-text">Message</label><textarea class="ta" id="bc-text" maxlength="1000" rows="3" placeholder="e.g. Reminder: weigh in before breakfast tomorrow."></textarea></div>
         <div class="field" style="max-width:240px"><label class="lbl" for="bc-tier">Send to</label><select class="select" id="bc-tier"><option value="All">Every client</option><option value="Hand-holding">Hand-holding only</option><option value="Weekly">Weekly only</option></select></div>
         <div class="err" id="bc-err" role="alert" hidden></div>
         <div class="row"><button class="btn" type="submit" id="bc-go">Send broadcast</button><button class="ghost" style="height:44px" type="button" id="bc-cancel">Cancel</button></div>
@@ -555,6 +555,6 @@
 
 <script src="config.js?v=29"></script>
 <script src="supabase-2.117.2.js"></script>
-<script src="app.js?v=30"></script>
+<script src="app.js?v=31"></script>
 </body>
 </html>
